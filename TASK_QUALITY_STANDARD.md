@@ -8,7 +8,7 @@ Every item must hold. The sections below explain each one.
 
 - [ ] The reference scores 1 and the untouched starter 0 (`harbor run --agent oracle` and `--agent nop`).
 - [ ] The reward is 0 or 1: 1 only when every scored check passes. `reward.json` still reports how many checks passed.
-- [ ] `tests/mutants/` holds at least 5 reference copies with one defect each; every one scores 0, and every scored check is failed by at least one mutant.
+- [ ] `tests/mutants/` holds **5 to 10** focused mutants (single-defect reference copies plus key physical shortcuts); every one scores 0, and every scored check is failed by at least one mutant. Do not bloat the suite past ~10 mutants.
 - [ ] `tests/alts/` holds at least one correct design, preferably a different topology rather than only a different sizing; every one scores 1.
 - [ ] The task grades at least 5 distinct checks, including at least two that pull against each other, and the plainest textbook design does not score 1.
 - [ ] Limits are natural engineering targets, not the reference's worst case rounded outward, and the reference passes each with margin.
@@ -18,12 +18,12 @@ Every item must hold. The sections below explain each one.
 - [ ] For an amplifier graded open loop (op amp, OTA), open-loop gain, CMRR and PSRR benches set its operating point by DC feedback.
 - [ ] Settling and recovery are measured against a target the bench fixes in advance (the commanded value, or the output of an undisturbed copy of the circuit), not against the value the design's output ends up at.
 - [ ] `check_circuit.py` runs before simulation and a failure scores 0; nothing recognizes or scores topology.
-- [ ] `tests/test.sh` calls `verify.py` once; an early exit, crash or empty submission scores 0.
-- [ ] A complete grading run finishes within 15 minutes.
+- [ ] `tests/test.sh` starts with the uniform 3300 s grading-budget prologue (copied verbatim from the shipped examples' `tests/test.sh`), calls `verify.py` once, and scores an empty submission, early exit, crash or budget overrun 0.
+- [ ] A routine complete grading run finishes within 15 minutes (and the reference within ~18 minutes, one third of the 3300 s budget), with `[verifier] timeout_sec = 3600`.
 - [ ] `instruction.md` is a short ticket; interface, conditions, limits and measurement definitions are in `spec/`, each rule once.
 - [ ] `task.toml` has the shape below (taxonomy-only `[metadata]`, agent user `agent`, no network) and parses with Harbor 0.25.0.
 - [ ] Task files carry no repair history, PR numbers or conversion notes.
-- [ ] At least three rounds of adversarial review by independent sub-agents or different models found no open P0 or P1 in the final round (see "Adversarial review").
+- [ ] Two to three pragmatic rounds of adversarial review by independent sub-agents or different models found no open real physical or measurement P0/P1 in the final round (see "Adversarial review").
 
 ## Core principles
 
@@ -41,11 +41,13 @@ tasks.
 
 ## Adversarial review
 
-- Before a task is submitted, it goes through at least three rounds of adversarial review. Each reviewer is an independent sub-agent or a different model that did not write or fix the task and has not read the author's own review notes.
+- Before a task is submitted, it goes through **2 rounds (at most 3)** of independent adversarial review. Each reviewer is an independent sub-agent or a different model that did not write or fix the task and has not read the author's own review notes. Stop as soon as a round (from Round 2 onward) reports no open real electrical or measurement P0/P1; do not keep escalating to Round 4 or 5.
 - Each round starts from the task as it stands after the previous round's fixes, because fixes can open new holes.
-- A reviewer runs the reference, the starter, the mutants and the alternatives, and builds and grades cheat or shortcut designs aimed at the verifier: hidden energy or current sources, unmetered pins, measurements a broken design can satisfy, rules the checker does not enforce. Every cheat that earns credit it should not becomes a mutant once the hole is closed.
-- The task is ready only when the final round reports no open P0 or P1. The review reports record each round, its reviewer, the cheats tried and their scores.
-- Reviews target physical and measurement shortcuts. Netlist syntax tricks (comment, whitespace or control-character games) are out of scope: the checker stays simple, and such tricks are caught by the audit after evaluation runs, not by hardening the parser in advance.
+- A reviewer runs the reference, the starter, the mutants and the alternatives, and builds and grades realistic physical or measurement shortcut designs aimed at the verifier: hidden energy or current sources, unmetered pins, measurements a broken design can satisfy, or missing corner/mode coverage. When a genuine physical loophole is closed, add a mutant for it — keeping the total mutant count within **5 to 10** (replace a redundant mutant instead of growing to 20+).
+- The task is ready when the final round reports no open real electrical or measurement P0/P1. The review reports record each round, its reviewer, the cheats tried and their scores.
+- **Know when to stop (out-of-scope nitpicks):** Reviews target realistic physical, circuit, and measurement shortcuts — not CTF-style parser hacking or simulator edge-case hunting. The following are explicitly **out of scope** and must **never** be filed as P0/P1 findings or turned into mutants:
+  - Netlist syntax and formatting tricks (comments, whitespace around `=`, line-continuation games, control characters, duplicate parameter tokens, or similar parser quirks): the checker stays simple, and such tricks are caught by post-evaluation trajectory audits, not by hardening the parser in advance.
+  - Exotic compact-model numerical pathologies (such as exploiting BSIM4 non-reciprocal transcapacitance curl to "launder" energy) or contrived multi-layer exploits that no ordinary design agent would realistically produce.
 
 ## Audit after evaluation runs
 
@@ -85,6 +87,8 @@ tasks.
 - Every relevant dimension must be covered. Depending on the task this may include DC polarity and range, AC stability and bandwidth, both transient directions, startup and recovery, load and input range, noise, distortion, Monte Carlo, PVT, or state-sequence behavior.
 - Reuse one simulation result for multiple metrics when possible. Combine analyses or benches when doing so preserves independence, numerical robustness, and fair evaluation. Do not multiply ngspice runs only to mirror the report structure.
 - The verifier timeout (`[verifier] timeout_sec = 3600`) is only a watchdog. Tests should still be reduced whenever feasible; wall-clock duration is never an electrical score.
+- Grading time is uniform across tasks: every task sets `[verifier] timeout_sec = 3600` (do not override it per task), and every `tests/test.sh` starts, right after the shebang, with the byte-identical grading-budget prologue between the `# >>> grading budget` and `# <<< grading budget` markers (copied verbatim from the shipped examples' `tests/test.sh`; do not edit it per task). It runs the rest of the script under a 3300 s (55 min) budget as a child subreaper: on overrun it kills the whole process tree, including simulators started in a new session, sets the reward to 0 and exits 0, so Harbor never records a FAILED run with no reward. When grading ends early (an inner timeout, an OOM kill, a crash) it keeps the reward bundle the task wrote — or writes fallback reward 0 if none exists, logging the exit status, elapsed time and a SIGKILL/OOM hint — and propagates the verifier's exit status (e.g. `137` on OOM). It honours `VERIFIER_LOG_DIR` and is safe under `sh -e`.
+- The reference solution must grade within about one third of the budget (~18 min), leaving headroom for slower but legitimate submissions. A task whose reference needs more must cut its tests (fewer corners or shorter transients), not raise its timeout.
 - A routine complete verifier run must finish within 15 minutes. Shorter is better when it costs no coverage; this limit is never part of electrical scoring.
 - Wall-clock time is diagnostic evidence for test cost only. It must never be an electrical performance score.
 - Hidden coverage is required. If the public benches are the same as the final test, agents can tune against the grader and the task has no hidden coverage; this is a coverage defect, not a style issue.
@@ -98,10 +102,10 @@ tasks.
 - The checker may and should parse netlist text and leaf-device types to enforce the published submission contract: allowed SPICE syntax, PDK models and subcircuits, task-permitted primitive classes, finite and process-legal parameters, the required top-level interface, safe include paths, and the absence of forbidden control/analysis/model directives or ideal/behavioral/controlled sources unless explicitly allowed.
 - The repository-wide device checker must not recognize or require a particular circuit topology, instance naming, private nodes, hierarchy, bias lineage, or internal connectivity. Exact counts, dimensions, and passive budgets may be checked only when they are explicit public submission constraints rather than a hidden preferred implementation. A fixed-topology sizing task may add its own public contract checker under the narrow exception above; that checker must not be reused as a hidden topology preference in ordinary design tasks.
 - For submissions that pass `check_circuit.py`, acceptance comes from published finite electrical measurements. The mandatory legality gate and the electrical score serve different purposes and must not be conflated.
-- The reward is 0 or 1: it is 1 only when every scored check passes, and 0 otherwise. A fraction of checks passed must not be the reward, because a design that cheats or does not work usually fails only one or two checks and would still earn most of the reward. `reward.json` keeps `tests_total`, `tests_passed` and the per-check report for diagnosis. An empty submission, a crash, or a failed simulation scores 0.
+- The reward is 0 or 1: it is 1 only when every scored check passes, and 0 otherwise. A fraction of checks passed must not be the reward, because a design that cheats or does not work usually fails only one or two checks and would still earn most of the reward. `reward.json` must contain flat numeric fields only (e.g. `reward`, `tests_total`, `tests_passed`, `partial`), because Harbor rejects non-numeric values in `reward.json`; put per-check pass/fail details and diagnostics in a separate file (`new-ctrf.json`, `checks.json`, or `diagnostics.json`). An empty submission, a crash, or a failed simulation scores 0.
 - Boundary, polarity, monotonicity, coverage, and representative electrically bad designs should be tested wherever those failure modes could create a false pass or false rejection. Ship these bad designs with the task. Each must score 0.
-- Ship at least 5 mutants in `tests/mutants/`: copies of the reference with one deliberate defect each (a swapped connection, a wrong device type, a missing branch, a mis-sized bias, missing compensation). Each must score 0, and every scored check must be failed by at least one mutant. For tasks where the agent writes a testbench or checker, its deliverable must catch every mutant and still pass the reference.
-- Ship at least one alternative correct design in `tests/alts/`: a design that meets the public contract with a different topology from the reference where one exists, otherwise a clearly different sizing. Each must get full reward. This proves the grader does not reward only the reference's own implementation. Mutants and alternatives stay in the task's `tests/` folder for review and are not copied into the verifier image.
+- Ship **5 to 10** focused mutants in `tests/mutants/` (target **≤ 10**; avoid bloating the suite to 20+ redundant or syntax-trick mutants, which wastes grading compute): copies of the reference with one deliberate defect each (a swapped connection, a wrong device type, a missing branch, a mis-sized bias, missing compensation, or a realistic physical shortcut). Each must score 0, and every scored check must be failed by at least one mutant. For tasks where the agent writes a testbench or checker, its deliverable must catch every mutant and still pass the reference.
+- Ship at least one alternative correct design in `tests/alts/`: a design that meets the public contract with a different topology from the reference where one exists, otherwise a clearly different sizing. Each must get full reward. This proves the grader does not reward only the reference's own implementation.
 - ngspice does not provide a reliable PSS/PNoise or intrinsic-MOS transient-noise flow for oscillator signoff. Oscillator phase noise, phase-noise FoM, and flicker-noise corner must not be hard-scored from transient FFT results.
 - External clocks should normally use a finite 50 ohm source resistance so abnormal drive current and clock-delivery energy remain observable. Any exception must preserve an equivalent electrical guardrail.
 - The same applies to external reference voltages and bias inputs: give them a finite source impedance and measure the current they deliver, so a design cannot draw unmetered power from an ideal source.
@@ -201,6 +205,9 @@ These are not quality requirements and must not be raised as fix items:
 - human-written instructions, or any README in the task;
 - task or directory naming rules;
 - a red-team pass with the full package; the shipped counterexamples are enough;
+- more than 10 mutants per task, or mutants that test SPICE syntax/whitespace/parser formatting tricks;
+- pre-submission parser hardening against whitespace/delimiter tricks or exotic compact-model numerical pathologies (handled in post-evaluation trajectory audits instead);
+- more than 3 rounds of pre-submission adversarial review;
 - pinned tool or image versions;
 - separate reference netlists for a design task and its repair variant.
 
