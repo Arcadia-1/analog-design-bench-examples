@@ -1,0 +1,32 @@
+* LDO-03  Closed-loop output impedance and output noise
+* ON mode.  1 A AC is injected into vout; Zout(f) = V(vout).  One plot per load of {{ILOAD_LIST}} A and
+* load capacitor of {{CL_LIST}} F (loads outer, capacitors inner).  The last plot holds the output noise
+* integrated from {{NOISE_F_START}} Hz to {{NOISE_F_STOP}} Hz at ILOAD = {{ILOAD_NOISE}} A and CL = {{CL_NOISE}} F
+* (ngspice's onoise_total; the AC current source is named as the input only because the analysis needs one).
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+{{FIXTURE}}
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 0
+IAC 0 vout DC 0 AC 1
+.control
+set filetype=ascii
+set appendwrite
+foreach il {{ILOAD_LIST}}
+  alter vil dc = $il
+  foreach cl {{CL_LIST}}
+    alter cl = $cl
+    ac dec {{POINTS_PER_DECADE}} {{F_START}} {{F_STOP}}
+    write {{RAW}} v(vout)
+  end
+end
+alter vil dc = {{ILOAD_NOISE}}
+alter cl = {{CL_NOISE}}
+noise v(vout) iac dec {{NOISE_POINTS_PER_DECADE}} {{NOISE_F_START}} {{NOISE_F_STOP}}
+write {{RAW}} onoise_total
+.endc
+.end

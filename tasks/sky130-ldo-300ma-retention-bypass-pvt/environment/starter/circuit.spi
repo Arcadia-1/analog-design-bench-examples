@@ -1,0 +1,11 @@
+* Implement the required subcircuit with Sky130 1.8 V MOS devices, the PDK poly resistor, PDK MIM
+* capacitors and ideal R and C.  /app/spec/README.md gives the rules for these lines; examples:
+* XN d g s b sky130_fd_pr__nfet_01v8 w=8 l=0.5 nf=2 m=4 mult=4
+* XP d g s b sky130_fd_pr__pfet_01v8_hvt w=16 l=0.5 nf=4
+* XR r0 r1 vss sky130_fd_pr__res_high_po w=1.41 l=20
+* XC c0 c1 sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=2 mult=2
+* R1 n1 n2 10k
+* C1 n1 n2 1p m=2
+.subckt ldo vss vdd vddret vref ibias en ret byp vout
+* TODO
+.ends ldo

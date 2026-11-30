@@ -1,0 +1,119 @@
+full chip shutdown
+include "gf180_vacask_common.lib"
+include "design.lib"
+include "mos_tt.lib"
+include "res_tt.lib"
+include "mimcap_tt.lib"
+include "moscap_tt.lib"
+include "pll_kit.lib"
+include "pll_inductors.lib"
+include "dut.sim"
+model v vsource
+model i isource
+vdda (vdda 0) v dc=3.3
+vddd (vddd 0) v dc=3.3
+ib (0 ibias) i dc=10u
+rib (ibias 0) gf180_default_mod_r r=1G
+xibc (vdda vdda ibias vdda) pfet33 w=10u l=0.5u
+vfref (fref_s 0) v type="pulse" val0=0 val1=3.3 delay=1n rise=100p fall=100p width=3.025e-09 period=6.25e-09
+rfref (fref_s fref) gf180_default_mod_r r=50
+vrst_n (rst_n_s 0) v dc=3.3
+rrst_n (rst_n_s rst_n) gf180_default_mod_r r=1k
+vpll_en (pll_en_s 0) v dc=0
+rpll_en (pll_en_s pll_en) gf180_default_mod_r r=1k
+vpll_byp (pll_byp_s 0) v dc=0
+rpll_byp (pll_byp_s pll_byp) gf180_default_mod_r r=1k
+vout_en (out_en_s 0) v dc=3.3
+rout_en (out_en_s out_en) gf180_default_mod_r r=1k
+vvcforce (vcforce_s 0) v dc=0
+rvcforce (vcforce_s vcforce) gf180_default_mod_r r=1k
+vvctest_en (vctest_en_s 0) v dc=0
+rvctest_en (vctest_en_s vctest_en) gf180_default_mod_r r=1k
+vband (band_s 0) v dc=3.3
+rband (band_s band) gf180_default_mod_r r=1k
+vndiv0 (ndiv0_s 0) v dc=0
+rndiv0 (ndiv0_s ndiv0) gf180_default_mod_r r=1k
+vndiv1 (ndiv1_s 0) v dc=0
+rndiv1 (ndiv1_s ndiv1) gf180_default_mod_r r=1k
+vndiv2 (ndiv2_s 0) v dc=0
+rndiv2 (ndiv2_s ndiv2) gf180_default_mod_r r=1k
+vndiv3 (ndiv3_s 0) v dc=0
+rndiv3 (ndiv3_s ndiv3) gf180_default_mod_r r=1k
+vndiv4 (ndiv4_s 0) v dc=0
+rndiv4 (ndiv4_s ndiv4) gf180_default_mod_r r=1k
+vndiv5 (ndiv5_s 0) v dc=3.3
+rndiv5 (ndiv5_s ndiv5) gf180_default_mod_r r=1k
+vndiv6 (ndiv6_s 0) v dc=0
+rndiv6 (ndiv6_s ndiv6) gf180_default_mod_r r=1k
+vndiv7 (ndiv7_s 0) v dc=0
+rndiv7 (ndiv7_s ndiv7) gf180_default_mod_r r=1k
+vrefdiv0 (refdiv0_s 0) v dc=0
+rrefdiv0 (refdiv0_s refdiv0) gf180_default_mod_r r=1k
+vrefdiv1 (refdiv1_s 0) v dc=0
+rrefdiv1 (refdiv1_s refdiv1) gf180_default_mod_r r=1k
+vpostdiv0 (postdiv0_s 0) v dc=0
+rpostdiv0 (postdiv0_s postdiv0) gf180_default_mod_r r=1k
+vpostdiv1 (postdiv1_s 0) v dc=0
+rpostdiv1 (postdiv1_s postdiv1) gf180_default_mod_r r=1k
+vicp0 (icp0_s 0) v dc=3.3
+ricp0 (icp0_s icp0) gf180_default_mod_r r=1k
+vicp1 (icp1_s 0) v dc=3.3
+ricp1 (icp1_s icp1) gf180_default_mod_r r=1k
+vicp2 (icp2_s 0) v dc=3.3
+ricp2 (icp2_s icp2) gf180_default_mod_r r=1k
+vicp3 (icp3_s 0) v dc=0
+ricp3 (icp3_s icp3) gf180_default_mod_r r=1k
+vlfr0 (lfr0_s 0) v dc=0
+rlfr0 (lfr0_s lfr0) gf180_default_mod_r r=1k
+vlfr1 (lfr1_s 0) v dc=0
+rlfr1 (lfr1_s lfr1) gf180_default_mod_r r=1k
+vlfr2 (lfr2_s 0) v dc=3.3
+rlfr2 (lfr2_s lfr2) gf180_default_mod_r r=1k
+vcapb0 (capb0_s 0) v dc=0
+rcapb0 (capb0_s capb0) gf180_default_mod_r r=1k
+vcapb1 (capb1_s 0) v dc=0
+rcapb1 (capb1_s capb1) gf180_default_mod_r r=1k
+vcapb2 (capb2_s 0) v dc=0
+rcapb2 (capb2_s capb2) gf180_default_mod_r r=1k
+vcapb3 (capb3_s 0) v dc=0
+rcapb3 (capb3_s capb3) gf180_default_mod_r r=1k
+vcapb4 (capb4_s 0) v dc=3.3
+rcapb4 (capb4_s capb4) gf180_default_mod_r r=1k
+vatsel0 (atsel0_s 0) v dc=0
+ratsel0 (atsel0_s atsel0) gf180_default_mod_r r=1k
+vatsel1 (atsel1_s 0) v dc=0
+ratsel1 (atsel1_s atsel1) gf180_default_mod_r r=1k
+vvctrl_test (vctrl_test_s 0) v dc=1.65
+rvctrl_test (vctrl_test_s vctrl_test) gf180_default_mod_r r=50
+clp (foutp 0) gf180_default_mod_c c=50f
+cln (foutn 0) gf180_default_mod_c c=50f
+cmr (pfd_ref_o 0) gf180_default_mod_c c=50f
+cmf (pfd_fb_o 0) gf180_default_mod_c c=50f
+rat (atest 0) gf180_default_mod_r r=10M
+vmab (vdda vdda_b) v dc=0
+vmdb (vddd vddd_b) v dc=0
+xbias (vdda_b 0 vddd_b 0 ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3) bias_gen
+vmap (vdda vdda_p) v dc=0
+vmdp (vddd vddd_p) v dc=0
+vqp (vctrl vctrl_p) v dc=0
+xpfd (vdda_p 0 vddd_p 0 ckref ckfb vctrl_p rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon) pfd_cp
+vmaf (vdda vdda_f) v dc=0
+vmdf (vddd vddd_f) v dc=0
+vqf (vctrl vctrl_f) v dc=0
+xlf (vdda_f 0 vddd_f 0 vctrl_f lfr2 lfr1 lfr0) loop_filter
+vmat (vdda vdda_t) v dc=0
+vmdt (vddd vddd_t) v dc=0
+vqt (vctrl vctrl_t) v dc=0
+xtst (vdda_t 0 vddd_t 0 vctrl_t vctrl_test atest rst_n pll_en pll_byp vcforce vctest_en atsel1 atsel0 icp_mon vtail_mon vb0 vb1 vb2 vb3) analog_test
+vqv (vctrl vctrl_v) v dc=0
+vamv (vdda vdda_v) v dc=0
+vdmv (vddd vddd_v) v dc=0
+xvco (vdda_v 0 vddd_v 0 vctrl_v vcop vcon rst_n pll_en pll_byp band capb4 capb3 capb2 capb1 capb0 vb0 vb1 vb2 vb3 vtail_mon) vco
+vamc (vdda vdda_c) v dc=0
+vdmc (vddd vddd_c) v dc=0
+xclk (vdda_c 0 vddd_c 0 fref vcop vcon ckref ckfb pfd_ref_o pfd_fb_o foutp foutn rst_n pll_en pll_byp out_en ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 refdiv1 refdiv0 postdiv1 postdiv0) clock_path
+control
+  options temp=27
+  save i(vdda) i(vddd) i(vrst_n) i(vpll_en) i(vpll_byp) i(vout_en) i(vvcforce) i(vvctest_en) i(vband) i(vndiv0) i(vndiv1) i(vndiv2) i(vndiv3) i(vndiv4) i(vndiv5) i(vndiv6) i(vndiv7) i(vrefdiv0) i(vrefdiv1) i(vpostdiv0) i(vpostdiv1) i(vicp0) i(vicp1) i(vicp2) i(vicp3) i(vlfr0) i(vlfr1) i(vlfr2) i(vcapb0) i(vcapb1) i(vcapb2) i(vcapb3) i(vcapb4) i(vatsel0) i(vatsel1) i(vvctrl_test) i(vfref) v(fref_s) v(ibias) v(foutp) v(foutn) v(vctrl) i(vamc) i(vdmc)
+  analysis tr tran stop=6e-08 step=10p maxstep=100p
+endc

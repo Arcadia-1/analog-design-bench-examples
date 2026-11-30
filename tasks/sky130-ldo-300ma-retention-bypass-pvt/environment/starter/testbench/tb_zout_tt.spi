@@ -1,0 +1,46 @@
+* Closed-loop output impedance and output noise at tt / 1.8 V / 27 C, ON mode.
+* 1 A AC is injected into vout at ILOAD = 5 mA and CL = 15 nF: zout_max_ohm is the largest |Zout| from 10 Hz
+* to 1 GHz and zout_peaking the largest |Zout(f)| x 2 pi f CL.  Change VIL and CL for the other loads and
+* load capacitors that grading runs.  Then the output noise integrated from 10 Hz to 100 kHz at 200 mA.
+* Run with `ngspice -b testbench/tb_zout_tt.spi`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 5m
+IAC 0 vout DC 0 AC 1
+.control
+set noaskquit
+ac dec 40 10 1g
+let zmag = mag(v(vout))
+let ratio = zmag * 2 * pi * frequency * 15n
+meas ac zout_max_ohm MAX zmag
+meas ac zout_peaking MAX ratio
+alter vil dc = 200m
+noise v(vout) iac dec 20 10 100k
+let noise_vrms = onoise_total
+print noise_vrms
+quit
+.endc
+.end

@@ -1,0 +1,62 @@
+mixed-level loop
+include "gf180_vacask_common.lib"
+include "design.lib"
+include "mos_tt.lib"
+include "res_tt.lib"
+include "mimcap_tt.lib"
+include "moscap_tt.lib"
+include "pll_kit.lib"
+include "pll_inductors.lib"
+include "dut.sim"
+model v vsource
+model i isource
+load "vco_div_beh.osdi"
+model vcobeh vco_div_beh f0=1280000000.000001 v0=1.65 k1=18000000.0 k2=-3000000.0 n=32.0 ftarget=1280000000.0 vhi=3.3 cin=1e-12 ph0=0.9999999999999982
+vdda (vdda 0) v dc=3.3
+vddd (vddd 0) v dc=3.3
+ib (0 ibias) i dc=10u
+rib (ibias 0) gf180_default_mod_r r=1G
+xibc (vdda vdda ibias vdda) pfet33 w=10u l=0.5u
+vrst_n (rst_n_s 0) v dc=3.3
+rrst_n (rst_n_s rst_n) gf180_default_mod_r r=1k
+vpll_en (pll_en_s 0) v dc=3.3
+rpll_en (pll_en_s pll_en) gf180_default_mod_r r=1k
+vpll_byp (pll_byp_s 0) v dc=0
+rpll_byp (pll_byp_s pll_byp) gf180_default_mod_r r=1k
+vicp0 (icp0_s 0) v dc=3.3
+ricp0 (icp0_s icp0) gf180_default_mod_r r=1k
+vicp1 (icp1_s 0) v dc=3.3
+ricp1 (icp1_s icp1) gf180_default_mod_r r=1k
+vicp2 (icp2_s 0) v dc=3.3
+ricp2 (icp2_s icp2) gf180_default_mod_r r=1k
+vicp3 (icp3_s 0) v dc=0
+ricp3 (icp3_s icp3) gf180_default_mod_r r=1k
+vlfr0 (lfr0_s 0) v dc=0
+rlfr0 (lfr0_s lfr0) gf180_default_mod_r r=1k
+vlfr1 (lfr1_s 0) v dc=0
+rlfr1 (lfr1_s lfr1) gf180_default_mod_r r=1k
+vlfr2 (lfr2_s 0) v dc=3.3
+rlfr2 (lfr2_s lfr2) gf180_default_mod_r r=1k
+vatsel0 (atsel0_s 0) v dc=0
+ratsel0 (atsel0_s atsel0) gf180_default_mod_r r=1k
+vatsel1 (atsel1_s 0) v dc=0
+ratsel1 (atsel1_s atsel1) gf180_default_mod_r r=1k
+vvcforce (vcforce_s 0) v dc=0
+rvcforce (vcforce_s vcforce) gf180_default_mod_r r=1k
+vvctest_en (vctest_en_s 0) v type="pulse" val0=3.3 val1=0 delay=2e-07 rise=1n
+rvctest_en (vctest_en_s vctest_en) gf180_default_mod_r r=1k
+vvctrl_test (vctrl_test_s 0) v dc=1.65
+rvctrl_test (vctrl_test_s vctrl_test) gf180_default_mod_r r=50
+vref (ckref 0) v type="pwl" wave=[0, 0, 2.6e-08, 0, 2.61e-08, 3.3, 3.85e-08, 3.3, 3.86e-08, 0, 5.1e-08, 0, 5.11e-08, 3.3, 6.35e-08, 3.3, 6.36e-08, 0, 7.6e-08, 0, 7.61e-08, 3.3, 8.85e-08, 3.3, 8.86e-08, 0, 1.01e-07, 0, 1.011e-07, 3.3, 1.135e-07, 3.3, 1.136e-07, 0, 1.26e-07, 0, 1.261e-07, 3.3, 1.385e-07, 3.3, 1.386e-07, 0, 1.51e-07, 0, 1.511e-07, 3.3, 1.635e-07, 3.3, 1.636e-07, 0, 1.76e-07, 0, 1.761e-07, 3.3, 1.885e-07, 3.3, 1.886e-07, 0, 2.01e-07, 0, 2.011e-07, 3.3, 2.135e-07, 3.3, 2.136e-07, 0, 2.26e-07, 0, 2.261e-07, 3.3, 2.385e-07, 3.3, 2.386e-07, 0, 2.55e-07, 0, 2.551e-07, 3.3, 2.675e-07, 3.3, 2.676e-07, 0, 2.8e-07, 0, 2.801e-07, 3.3, 2.925e-07, 3.3, 2.926e-07, 0, 3.05e-07, 0, 3.051e-07, 3.3, 3.175e-07, 3.3, 3.176e-07, 0, 3.3e-07, 0, 3.301e-07, 3.3, 3.425e-07, 3.3, 3.426e-07, 0, 3.55e-07, 0, 3.551e-07, 3.3]
+ilk (vctrl 0) i dc=0
+xbias (vdda 0 vddd 0 ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3) bias_gen
+xpfd (vdda 0 vddd 0 ckref ckfb vctrl rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon) pfd_cp
+xlf (vdda 0 vddd 0 vctrl lfr2 lfr1 lfr0) loop_filter
+xtst (vdda 0 vddd 0 vctrl vctrl_test atest rst_n pll_en pll_byp vcforce vctest_en atsel1 atsel0 icp_mon vtail_mon vb0 vb1 vb2 vb3) analog_test
+xvco (vctrl ckfb_m fmon 0) vcobeh
+vfbm (ckfb_m ckfb) v dc=0
+control
+  options temp=27 abstol=1e-10
+  save v(vctrl) v(fmon) i(vdda) i(vddd) i(vrst_n) i(vpll_en) i(vpll_byp) i(vicp0) i(vicp1) i(vicp2) i(vicp3) i(vlfr0) i(vlfr1) i(vlfr2) i(vatsel0) i(vatsel1) i(vvcforce) i(vvctest_en) i(vvctrl_test) i(vref) i(vfbm) v(atsel0_s) v(atsel1_s) v(ckfb) v(ckfb_m) v(ckref) v(ibias) v(icp0_s) v(icp1_s) v(icp2_s) v(icp3_s) v(lfr0_s) v(lfr1_s) v(lfr2_s) v(pll_byp_s) v(pll_en_s) v(rst_n_s) v(vcforce_s) v(vctest_en_s) v(vctrl) v(vctrl_test_s) v(vdda) v(vddd)
+  analysis tr tran stop=3.5e-07 step=20p maxstep=200p
+endc

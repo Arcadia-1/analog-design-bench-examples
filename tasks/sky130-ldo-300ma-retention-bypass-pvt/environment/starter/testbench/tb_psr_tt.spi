@@ -1,0 +1,47 @@
+* Supply rejection at tt / 1.8 V / 27 C, ON mode, 1 V AC on VDD, at ILOAD = 5, 200 and 300 mA and CL = 5, 15
+* and 50 nF.  For each of the nine cases it prints the load and the capacitor, then the largest
+* PSR = 20 log10 |V(vout)| from 10 Hz to 10 kHz and from 10 kHz to 1 MHz.
+* Run with `ngspice -b testbench/tb_psr_tt.spi`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 0
+.control
+set noaskquit
+alter vdd ac = 1
+foreach il 5m 200m 300m
+  alter vil dc = $il
+  foreach cl 5n 15n 50n
+    alter cl = $cl
+    echo ILOAD = $il, CL = $cl
+    ac dec 20 10 10meg
+    let psr_db = db(v(vout))
+    meas ac psr_lf_max_db MAX psr_db FROM=10 TO=10k
+    meas ac psr_hf_max_db MAX psr_db FROM=10k TO=1meg
+  end
+end
+quit
+.endc
+.end

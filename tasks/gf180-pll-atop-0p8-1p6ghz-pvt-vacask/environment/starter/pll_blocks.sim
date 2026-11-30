@@ -1,0 +1,20 @@
+// pll_blocks.sim: your design. Define the six blocks below (and any helper subcircuits)
+// with the devices of spec/netlist-guide.md. The port lists are binding.
+
+subckt bias_gen (vdda vssa vddd vssd ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3)
+ends
+
+subckt pfd_cp (vdda vssa vddd vssd ckref ckfb vctrl rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon)
+ends
+
+subckt loop_filter (vdda vssa vddd vssd vctrl lfr2 lfr1 lfr0)
+ends
+
+subckt vco (vdda vssa vddd vssd vctrl vcop vcon rst_n pll_en pll_byp band capb4 capb3 capb2 capb1 capb0 vb0 vb1 vb2 vb3 vtail_mon)
+ends
+
+subckt clock_path (vdda vssa vddd vssd fref vcop vcon ckref ckfb pfd_ref_o pfd_fb_o foutp foutn rst_n pll_en pll_byp out_en ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 refdiv1 refdiv0 postdiv1 postdiv0)
+ends
+
+subckt analog_test (vdda vssa vddd vssd vctrl vctrl_test atest rst_n pll_en pll_byp vcforce vctest_en atsel1 atsel0 icp_mon vtail_mon vb0 vb1 vb2 vb3)
+ends

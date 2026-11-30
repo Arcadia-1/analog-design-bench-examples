@@ -1,0 +1,102 @@
+* Static operating points at tt / 1.8 V / 27 C.
+* ON mode at VREF = 0.6 V with no load and at 5, 200 and 300 mA: VOUT, its error against 2 x VREF and the
+* supply current minus the load current.  Then the dropout point (VDD = 1.505 V, VDDRET = 0.7525 V,
+* VREF = 0.6525 V, 300 mA), the OFF current (sink set to 5 mA), the bypass level (5 mA) and the retention
+* level (0.5 mA) with its vdd current and everything it draws beyond the load, abs(I(vdd)) + abs(I(vddret) -
+* load current).  The currents at vref and the mode inputs are printed at every one of these points, the
+* current of vddret at the ON points, the dropout point and in BYPASS, and in BYPASS also the vdd current
+* beyond the load; the vdd current includes the 5 uA bias source, which is fed from vdd.
+* Grading repeats the ON points at VREF = 0.54 V and 0.6525 V.
+* Run with `ngspice -b testbench/tb_dc_tt.spi`; every metric is printed as `name = value`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 0
+.control
+set noaskquit
+* Scored pin currents: vref, en, ret and byp at every point below, vddret at the four points of the loop.
+foreach il 0 5m 200m 300m
+  alter vil dc = $il
+  op
+  let iload_a = v(ilc)
+  let vout_v = v(vout)
+  let error_v = v(vout) - 2 * v(vrefs)
+  let supply_minus_load_a = -i(vdd) - v(ilc) * tanh(v(vout) / 0.1)
+  let i_vref_a = -i(vref)
+  let i_vddret_a = -i(vret)
+  let i_en_a = (v(ens) - v(en)) / 1k
+  let i_ret_a = (v(rts) - v(ret)) / 1k
+  let i_byp_a = (v(bys) - v(byp)) / 1k
+  print iload_a vout_v error_v supply_minus_load_a i_vref_a i_vddret_a i_en_a i_ret_a i_byp_a
+end
+alter vdd dc = 1.505
+alter vret dc = 0.7525
+alter vref dc = 0.6525
+alter vil dc = 300m
+op
+let dropout_error_fraction = abs(1.305 - v(vout)) / 1.305
+let dropout_i_vref_a = -i(vref)
+let dropout_i_vddret_a = -i(vret)
+let dropout_i_en_a = (v(ens) - v(en)) / 1k
+let dropout_i_ret_a = (v(rts) - v(ret)) / 1k
+let dropout_i_byp_a = (v(bys) - v(byp)) / 1k
+print dropout_error_fraction dropout_i_vref_a dropout_i_vddret_a dropout_i_en_a dropout_i_ret_a dropout_i_byp_a
+alter vdd dc = 1.8
+alter vret dc = 0.9
+alter vref dc = 0.6
+alter vcen dc = 0
+alter vil dc = 5m
+op
+let off_current_a = abs(i(vdd)) + abs(i(vret))
+let off_i_vref_a = -i(vref)
+let off_i_en_a = (v(ens) - v(en)) / 1k
+let off_i_ret_a = (v(rts) - v(ret)) / 1k
+let off_i_byp_a = (v(bys) - v(byp)) / 1k
+print off_current_a off_i_vref_a off_i_en_a off_i_ret_a off_i_byp_a
+alter vcby dc = 1
+op
+let bypass_drop_fraction = (v(vdd) - v(vout)) / v(vdd)
+let bypass_supply_minus_load_a = -i(vdd) - 5m * tanh(v(vout) / 0.1)
+let bypass_i_vddret_a = -i(vret)
+let bypass_i_vref_a = -i(vref)
+let bypass_i_en_a = (v(ens) - v(en)) / 1k
+let bypass_i_ret_a = (v(rts) - v(ret)) / 1k
+let bypass_i_byp_a = (v(bys) - v(byp)) / 1k
+print bypass_drop_fraction bypass_supply_minus_load_a bypass_i_vddret_a bypass_i_vref_a bypass_i_en_a bypass_i_ret_a bypass_i_byp_a
+alter vcby dc = 0
+alter vcrt dc = 1
+alter vil dc = 0.5m
+op
+let retention_error_fraction = abs(v(vout) - v(vddret)) / v(vddret)
+let retention_vdd_current_a = abs(i(vdd))
+let retention_quiescent_a = abs(i(vdd)) + abs(-i(vret) - 0.5m * tanh(v(vout) / 0.1))
+let retention_i_vref_a = -i(vref)
+let retention_i_en_a = (v(ens) - v(en)) / 1k
+let retention_i_ret_a = (v(rts) - v(ret)) / 1k
+let retention_i_byp_a = (v(bys) - v(byp)) / 1k
+print retention_error_fraction retention_vdd_current_a retention_quiescent_a retention_i_vref_a retention_i_en_a retention_i_ret_a retention_i_byp_a
+quit
+.endc
+.end

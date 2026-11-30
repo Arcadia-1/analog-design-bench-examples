@@ -1,0 +1,84 @@
+* Start-up at tt / 1.8 V / 27 C: the run starts in OFF, en rises at 50 us (1 us edge), ILOAD = 200 mA, CL = 15 nF.
+* Prints the time after the en edge from which VOUT stays within 12 mV of 2 x VREF = 1.2 V until the end of
+* the record (10 ms after the edge), the largest VOUT - 1.2 V, and the error at the end of the record: the
+* start-up time counts only when that end error is within 12 mV.  From 4 ms after the edge to the end (4.05 to
+* 10.05 ms): the rms of VOUT about its mean (grading takes the rms about a least-squares cubic, which is
+* never larger), the average supply current minus the load current and the average pin currents.
+* After the record the sink steps to 300 mA (10.05 ms, 1 us edge), and from 10.25 ms to 11.25 ms VDD carries a 10 kHz
+* tone, VDD - 5 mV x (1 - cos(2 pi 10 kHz (t - 10.25 ms))) (grading tones the 1.62 V points upward instead).  Prints
+* the PSR after the enable edge, 20 log10 of the 10 kHz amplitude of VOUT over 10.45 to 11.25 ms divided by 5 mV;
+* this bench removes the mean and a straight line before the fit, grading removes a least-squares cubic.
+* Run with `ngspice -b testbench/tb_startup_tt.spi`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8 SIN(1.795 5m 10k 10.25m 0 90)
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 PWL(0 0 50u 0 51u 1)
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 200m PWL(0 200m 10.05m 200m 10.051m 300m)
+.control
+set noaskquit
+tran 0.1u 11.25m 0 0.5u
+let err = abs(v(vout) - 1.2)
+meas tran t_in WHEN err=12m CROSS=LAST FROM=50u TO=10.05m
+let startup_time_s = t_in - 50u
+meas tran vmax MAX v(vout) FROM=50u TO=10.05m
+let startup_overshoot_v = vmax - 1.2
+meas tran end_error_v FIND err AT=10.05m
+meas tran tail_mean AVG v(vout) FROM=4.05m TO=10.05m
+let tail_dev2 = (v(vout) - tail_mean) * (v(vout) - tail_mean)
+meas tran tail_ms AVG tail_dev2 FROM=4.05m TO=10.05m
+let ripple_rms_about_mean_v = sqrt(tail_ms)
+print startup_time_s startup_overshoot_v ripple_rms_about_mean_v
+meas tran tail_ivdd AVG i(vdd) FROM=4.05m TO=10.05m
+let tail_load_w = 200m * tanh(v(vout) / 0.1)
+meas tran tail_load AVG tail_load_w FROM=4.05m TO=10.05m
+let tail_supply_minus_load_a = -tail_ivdd - tail_load
+meas tran tail_ivref AVG i(vref) FROM=4.05m TO=10.05m
+meas tran tail_ivret AVG i(vret) FROM=4.05m TO=10.05m
+let tail_en_w = (v(ens) - v(en)) / 1k
+let tail_ret_w = (v(rts) - v(ret)) / 1k
+let tail_byp_w = (v(bys) - v(byp)) / 1k
+meas tran tail_i_en_a AVG tail_en_w FROM=4.05m TO=10.05m
+meas tran tail_i_ret_a AVG tail_ret_w FROM=4.05m TO=10.05m
+meas tran tail_i_byp_a AVG tail_byp_w FROM=4.05m TO=10.05m
+let tail_i_vref_a = -tail_ivref
+let tail_i_vddret_a = -tail_ivret
+print tail_supply_minus_load_a tail_i_vref_a tail_i_vddret_a tail_i_en_a tail_i_ret_a tail_i_byp_a
+* PSR after the enable edge: resample on the 0.1 us grid, keep 10.45 to 11.25 ms, take out the mean and a straight
+* line, and project onto a sine and a cosine at 10 kHz.
+linearize v(vout)
+let tw = time[104500,112500]
+let vw = v(vout)[104500,112500]
+let dt = tw - mean(tw)
+let dv = vw - mean(vw)
+let slope = mean(dt * dv) / mean(dt * dt)
+let resid = dv - slope * dt
+let phase = 2 * pi * 10k * (tw - 10.45m)
+let tone_sin = 2 * mean(resid * sin(phase))
+let tone_cos = 2 * mean(resid * cos(phase))
+let vout_tone_v = sqrt(tone_sin * tone_sin + tone_cos * tone_cos)
+let psr_after_enable_db = 20 * log10(vout_tone_v / 5m)
+print vout_tone_v psr_after_enable_db
+quit
+.endc
+.end

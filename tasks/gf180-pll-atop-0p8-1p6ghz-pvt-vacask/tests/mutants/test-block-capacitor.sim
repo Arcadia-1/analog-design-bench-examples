@@ -1,0 +1,1550 @@
+// Mutant of the reference design: 2 pF from the loop node to ground inside analog_test.
+// Aimed at: S3
+// Reference design: GF180MCU integer-N PLL analog top, six blocks.
+
+// ==================== bias_gen ====================
+subckt bg_inv (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xn (y a vss vss) nfet33 w=1u l=0.28u
+ends
+subckt bg_inv2 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=4.8u l=0.28u
+  xn (y a vss vss) nfet33 w=2u l=0.28u
+ends
+subckt bg_inv4 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=9.6u l=0.28u
+  xn (y a vss vss) nfet33 w=4u l=0.28u
+ends
+subckt bg_inv8 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=19.2u l=0.28u
+  xn (y a vss vss) nfet33 w=8u l=0.28u
+ends
+subckt bg_nand2 (a b y vdd vss)
+  xp1 (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xp2 (y b vdd vdd) pfet33 w=2.4u l=0.28u
+  xn1 (y a n1 vss) nfet33 w=2u l=0.28u
+  xn2 (n1 b vss vss) nfet33 w=2u l=0.28u
+ends
+subckt bg_nor2 (a b y vdd vss)
+  xp1 (p1 a vdd vdd) pfet33 w=4.8u l=0.28u
+  xp2 (y b p1 vdd) pfet33 w=4.8u l=0.28u
+  xn1 (y a vss vss) nfet33 w=1u l=0.28u
+  xn2 (y b vss vss) nfet33 w=1u l=0.28u
+ends
+subckt bg_tg (a b en enb vdd vss)
+  xp (a enb b vdd) pfet33 w=2.4u l=0.28u
+  xn (a en b vss) nfet33 w=1u l=0.28u
+ends
+// bias_gen: 10 uA reference receiver and bias bus driver
+subckt bias_gen (vdda vssa vddd vssd ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3)
+  // enable = rst_n & pll_en & !pll_byp
+  xg1 (rst_n pll_en n1 vdda vssa) bg_nand2
+  xg2 (n1 pll_byp en vdda vssa) bg_nor2
+  xg3 (en enb vdda vssa) bg_inv
+  // input diode stays on the pin; the bus is gated
+  xmd (ibias ibias vssa vssa) nfet33 w=6u l=2u
+  xtg (ibias vb0 en enb vdda vssa) bg_tg
+  xpd0 (vb0 enb vssa vssa) nfet33 w=1u l=0.5u
+  // PMOS reference
+  xmn1 (vb1 vb0 vssa vssa) nfet33 w=6u l=2u
+  xmp1 (vb1 vb1 vdda vdda) pfet33 w=14u l=2u
+  xpu1 (vb1 en vdda vdda) pfet33 w=1u l=0.5u
+  // PMOS cascode bias: quarter-width diode
+  xmn2 (vb3 vb0 vssa vssa) nfet33 w=6u l=2u
+  xmp3 (vb3 vb3 vdda vdda) pfet33 w=3.5u l=2u
+  xpu3 (vb3 en vdda vdda) pfet33 w=1u l=0.5u
+  // NMOS cascode bias: quarter-width diode
+  xmp2 (vb2 vb1 vdda vdda) pfet33 w=14u l=2u
+  xmn3 (vb2 vb2 vssa vssa) nfet33 w=1.5u l=2u
+  xpd2 (vb2 enb vssa vssa) nfet33 w=1u l=0.5u
+ends
+
+// ==================== pfd_cp ====================
+subckt pc_inv (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xn (y a vss vss) nfet33 w=1u l=0.28u
+ends
+subckt pc_inv2 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=4.8u l=0.28u
+  xn (y a vss vss) nfet33 w=2u l=0.28u
+ends
+subckt pc_inv4 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=9.6u l=0.28u
+  xn (y a vss vss) nfet33 w=4u l=0.28u
+ends
+subckt pc_inv8 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=19.2u l=0.28u
+  xn (y a vss vss) nfet33 w=8u l=0.28u
+ends
+subckt pc_nand2 (a b y vdd vss)
+  xp1 (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xp2 (y b vdd vdd) pfet33 w=2.4u l=0.28u
+  xn1 (y a n1 vss) nfet33 w=2u l=0.28u
+  xn2 (n1 b vss vss) nfet33 w=2u l=0.28u
+ends
+subckt pc_nor2 (a b y vdd vss)
+  xp1 (p1 a vdd vdd) pfet33 w=4.8u l=0.28u
+  xp2 (y b p1 vdd) pfet33 w=4.8u l=0.28u
+  xn1 (y a vss vss) nfet33 w=1u l=0.28u
+  xn2 (y b vss vss) nfet33 w=1u l=0.28u
+ends
+subckt pc_tg (a b en enb vdd vss)
+  xp (a enb b vdd) pfet33 w=2.4u l=0.28u
+  xn (a en b vss) nfet33 w=1u l=0.28u
+ends
+subckt pc_dffr (ck rst rstb q vdd vss)
+  xi1 (ck ckb vdd vss) pc_inv
+  xi2 (ckb cki vdd vss) pc_inv
+  // master: transparent while ck is low
+  xt1 (vdd nm ckb cki vdd vss) pc_tg
+  xg1 (nm rstb mqb vdd vss) pc_nand2
+  xi3 (mqb mq vdd vss) pc_inv
+  xt2 (mq nm cki ckb vdd vss) pc_tg
+  // slave: transparent while ck is high
+  xt3 (mqb ns cki ckb vdd vss) pc_tg
+  xg2 (ns rst q vdd vss) pc_nor2
+  xi4 (q qb vdd vss) pc_inv
+  xt4 (qb ns ckb cki vdd vss) pc_tg
+ends
+// PFD: up/dn rise on the rising edge of ref/fb; frc = 1 holds both low
+subckt pc_pfd (ref fb frc up dn vdd vss)
+  xfu (ref rst rstb up vdd vss) pc_dffr
+  xfd (fb rst rstb dn vdd vss) pc_dffr
+  xna (up dn d0 vdd vss) pc_nand2
+  xd1 (d0 d1 vdd vss) pc_inv
+  xd2 (d1 d2 vdd vss) pc_inv
+  xd3 (d2 d3 vdd vss) pc_inv
+  xd4 (d3 d4 vdd vss) pc_inv
+  xdl (d4 both vdd vss) pc_inv
+  xno (both frc rstb vdd vss) pc_nor2
+  xir (rstb rst vdd vss) pc_inv2
+ends
+subckt pc_ota1 (inp inn out vbn vbp vdd vss)
+  // NMOS pair
+  xtn (tn vbn vss vss) nfet33 w=1.5u l=2u
+  xn1 (a1 inp tn vss) nfet33 w=16u l=2u
+  xn2 (a2 inn tn vss) nfet33 w=16u l=2u
+  xp1 (a1 a1 vdd vdd) pfet33 w=4u l=6u
+  xp2 (a2 a2 vdd vdd) pfet33 w=4u l=6u
+  xp3 (out a1 vdd vdd) pfet33 w=4u l=6u
+  xp4 (b2 a2 vdd vdd) pfet33 w=4u l=6u
+  xn3 (b2 b2 vss vss) nfet33 w=2u l=6u
+  xn4 (out b2 vss vss) nfet33 w=2u l=6u
+  // PMOS pair
+  xtp (tp vbp vdd vdd) pfet33 w=3.5u l=2u
+  xq1 (c1 inp tp vdd) pfet33 w=32u l=2u
+  xq2 (c2 inn tp vdd) pfet33 w=32u l=2u
+  xm1 (c1 c1 vss vss) nfet33 w=2u l=6u
+  xm2 (c2 c2 vss vss) nfet33 w=2u l=6u
+  xm3 (out c1 vss vss) nfet33 w=2u l=6u
+  xm4 (e2 c2 vss vss) nfet33 w=2u l=6u
+  xq3 (e2 e2 vdd vdd) pfet33 w=4u l=6u
+  xq4 (out e2 vdd vdd) pfet33 w=4u l=6u
+ends
+subckt pc_otab (inp inn out vbn vbp vdd vss)
+  // NMOS pair
+  xtn (tn vbn vss vss) nfet33 w=12u l=2u
+  xn1 (a1 inp tn vss) nfet33 w=64u l=0.5u m=2
+  xn2 (a2 inn tn vss) nfet33 w=64u l=0.5u m=2
+  xp1 (a1 a1 vdd vdd) pfet33 w=32u l=1.5u
+  xp2 (a2 a2 vdd vdd) pfet33 w=32u l=1.5u
+  xp3 (out a1 vdd vdd) pfet33 w=32u l=1.5u
+  xp4 (b2 a2 vdd vdd) pfet33 w=32u l=1.5u
+  xn3 (b2 b2 vss vss) nfet33 w=16u l=1.5u
+  xn4 (out b2 vss vss) nfet33 w=16u l=1.5u
+  // PMOS pair
+  xtp (tp vbp vdd vdd) pfet33 w=28u l=2u
+  xq1 (c1 inp tp vdd) pfet33 w=85.33u l=0.5u m=3
+  xq2 (c2 inn tp vdd) pfet33 w=85.33u l=0.5u m=3
+  xm1 (c1 c1 vss vss) nfet33 w=16u l=1.5u
+  xm2 (c2 c2 vss vss) nfet33 w=16u l=1.5u
+  xm3 (out c1 vss vss) nfet33 w=16u l=1.5u
+  xm4 (e2 c2 vss vss) nfet33 w=16u l=1.5u
+  xq3 (e2 e2 vdd vdd) pfet33 w=32u l=1.5u
+  xq4 (out e2 vdd vdd) pfet33 w=32u l=1.5u
+ends
+subckt pc_nor2n (a b y vdd vss)
+  xp1 (p1 a vdd vdd) pfet33 w=8u l=0.28u
+  xp2 (y b p1 vdd) pfet33 w=8u l=0.28u
+  xn1 (y a vss vss) nfet33 w=0.6u l=0.28u
+  xn2 (y b vss vss) nfet33 w=0.6u l=0.28u
+ends
+subckt pc_nand2p (a b y vdd vss)
+  xp1 (y a vdd vdd) pfet33 w=1.2u l=0.28u
+  xp2 (y b vdd vdd) pfet33 w=1.2u l=0.28u
+  xn1 (y a n1 vss) nfet33 w=4u l=0.28u
+  xn2 (n1 b vss vss) nfet33 w=4u l=0.28u
+ends
+// pfd_cp: PFD and current-steering charge pump, ICP = 20 uA * (icp + 1)
+subckt pfd_cp (vdda vssa vddd vssd ckref ckfb vctrl rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon)
+  // mode decode: PFD forced to reset unless closed loop
+  xm1 (rst_n pll_en m1 vdda vssa) pc_nand2
+  xm2 (vcforce vctest_en m2 vdda vssa) pc_nor2
+  xm3 (m2 m3 vdda vssa) pc_inv
+  xm4 (m1 pll_byp m4 vdda vssa) pc_nor2
+  xm5 (m4 m5 vdda vssa) pc_inv
+  xm6 (m3 m5 m6 vdda vssa) pc_nor2
+  xm7 (m6 frc vdda vssa) pc_inv
+  xpfd (ckref ckfb frc up dn vdda vssa) pc_pfd
+  // complementary drive
+  xu1 (up upb vdda vssa) pc_inv2
+  xu2 (upb upt vdda vssa) pc_inv2
+  xu3 (up upd vdda vssa vdda vssa) pc_tg
+  xu4 (upd upc vdda vssa) pc_inv2
+  xd1 (dn dnb vdda vssa) pc_inv2
+  xd2 (dnb dnt vdda vssa) pc_inv2
+  xd3 (dn dnd vdda vssa vdda vssa) pc_tg
+  xd4 (dnd dnc vdda vssa) pc_inv2
+  // local reference: 10 uA from the PMOS bias into a half-unit NMOS diode
+  xrp (vbn0 vb1 vdda vdda) pfet33 w=14u l=2u
+  xrn (vbn0 vbn0 vssa vssa) nfet33 w=12u l=5.6u
+  // bias lines of the units are filtered (300 kohm into the gate capacitance): their noise would
+  // otherwise add to the charge delivered in every reference cycle
+  xrfn (vbn0 vbn vssa) ppolyf_u_3k r_width=1u r_length=100u
+  xcbn (vbn vssa) cap_nmos_03v3 c_width=20u c_length=20u
+  // replica branch and servo: sets vbp so that the PMOS unit equals the NMOS unit at v(vctrl)
+  xrpu0 (rp0 vbps vdda vdda) pfet33 w=60u l=4u
+  xrpc0 (rq0 vb3 rp0 vdda) pfet33 w=12u l=0.5u
+  xrps0 (rep vssa rq0 vdda) pfet33 w=2.5u l=0.35u
+  xrns0 (rep vdda rm0 vssa) nfet33 w=1.5u l=0.35u
+  xrnc0 (rm0 vb2 rn0 vssa) nfet33 w=6u l=0.5u
+  xrnu0 (rn0 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xrpu1 (rp1 vbps vdda vdda) pfet33 w=60u l=4u
+  xrpc1 (rq1 vb3 rp1 vdda) pfet33 w=12u l=0.5u
+  xrps1 (rep vssa rq1 vdda) pfet33 w=2.5u l=0.35u
+  xrns1 (rep vdda rm1 vssa) nfet33 w=1.5u l=0.35u
+  xrnc1 (rm1 vb2 rn1 vssa) nfet33 w=6u l=0.5u
+  xrnu1 (rn1 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xsrv (rep vctrl vbps vb0 vb1 vdda vssa) pc_ota1
+  xcc (rep cz) cap_mim_2f0_m2m3_noshield c_width=40u c_length=40u
+  xrz (cz vbps vssa) ppolyf_u_1k r_width=1u r_length=6u
+  xpuv (vbps m4 vdda vdda) pfet33 w=1u l=0.5u
+  xrfp (vbps vbp vssa) ppolyf_u_3k r_width=1u r_length=100u
+  // dummy node held at v(vctrl)
+  xbuf (vctrl dum dum vb0 vb1 vdda vssa) pc_otab
+  xcd (dum vssa) cap_nmos_03v3 c_width=70u c_length=70u
+  // current copy for the test bus
+  xmon (mon1 vbp vdda vdda) pfet33 w=60u l=4u
+  xmonc (icp_mon vb3 mon1 vdda) pfet33 w=12u l=0.5u
+  // group b: 1 unit(s)
+  xgnob (dnc vssa gnob vdda vssa) pc_nor2n
+  xgndb (dnt vssa gndb vdda vssa) pc_nor2n
+  xgpob (upt vdda gpob vdda vssa) pc_nand2p
+  xgpdb (upc vdda gpdb vdda vssa) pc_nand2p
+  xnb_0 (xnb_0 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xncb_0 (ynb_0 vb2 xnb_0 vssa) nfet33 w=6u l=0.5u
+  xnob_0 (vctrl gnob ynb_0 vssa) nfet33 w=1.5u l=0.35u
+  xndb_0 (dum gndb ynb_0 vssa) nfet33 w=1.5u l=0.35u
+  xpb_0 (xpb_0 vbp vdda vdda) pfet33 w=60u l=4u
+  xpcb_0 (ypb_0 vb3 xpb_0 vdda) pfet33 w=12u l=0.5u
+  xpob_0 (vctrl gpob ypb_0 vdda) pfet33 w=2.5u l=0.35u
+  xpdb_0 (dum gpdb ypb_0 vdda) pfet33 w=2.5u l=0.35u
+  xe0 (icp0 en0b vdda vssa) pc_inv
+  xf0 (en0b en0 vdda vssa) pc_inv
+  // group 0: 1 unit(s)
+  xgno0 (dnc en0b gno0 vdda vssa) pc_nor2n
+  xgnd0 (dnt en0b gnd0 vdda vssa) pc_nor2n
+  xgpo0 (upt en0 gpo0 vdda vssa) pc_nand2p
+  xgpd0 (upc en0 gpd0 vdda vssa) pc_nand2p
+  xn0_0 (xn0_0 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc0_0 (yn0_0 vb2 xn0_0 vssa) nfet33 w=6u l=0.5u
+  xno0_0 (vctrl gno0 yn0_0 vssa) nfet33 w=1.5u l=0.35u
+  xnd0_0 (dum gnd0 yn0_0 vssa) nfet33 w=1.5u l=0.35u
+  xp0_0 (xp0_0 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc0_0 (yp0_0 vb3 xp0_0 vdda) pfet33 w=12u l=0.5u
+  xpo0_0 (vctrl gpo0 yp0_0 vdda) pfet33 w=2.5u l=0.35u
+  xpd0_0 (dum gpd0 yp0_0 vdda) pfet33 w=2.5u l=0.35u
+  xe1 (icp1 en1b vdda vssa) pc_inv
+  xf1 (en1b en1 vdda vssa) pc_inv
+  // group 1: 2 unit(s)
+  xgno1 (dnc en1b gno1 vdda vssa) pc_nor2n
+  xgnd1 (dnt en1b gnd1 vdda vssa) pc_nor2n
+  xgpo1 (upt en1 gpo1 vdda vssa) pc_nand2p
+  xgpd1 (upc en1 gpd1 vdda vssa) pc_nand2p
+  xn1_0 (xn1_0 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc1_0 (yn1_0 vb2 xn1_0 vssa) nfet33 w=6u l=0.5u
+  xno1_0 (vctrl gno1 yn1_0 vssa) nfet33 w=1.5u l=0.35u
+  xnd1_0 (dum gnd1 yn1_0 vssa) nfet33 w=1.5u l=0.35u
+  xp1_0 (xp1_0 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc1_0 (yp1_0 vb3 xp1_0 vdda) pfet33 w=12u l=0.5u
+  xpo1_0 (vctrl gpo1 yp1_0 vdda) pfet33 w=2.5u l=0.35u
+  xpd1_0 (dum gpd1 yp1_0 vdda) pfet33 w=2.5u l=0.35u
+  xn1_1 (xn1_1 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc1_1 (yn1_1 vb2 xn1_1 vssa) nfet33 w=6u l=0.5u
+  xno1_1 (vctrl gno1 yn1_1 vssa) nfet33 w=1.5u l=0.35u
+  xnd1_1 (dum gnd1 yn1_1 vssa) nfet33 w=1.5u l=0.35u
+  xp1_1 (xp1_1 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc1_1 (yp1_1 vb3 xp1_1 vdda) pfet33 w=12u l=0.5u
+  xpo1_1 (vctrl gpo1 yp1_1 vdda) pfet33 w=2.5u l=0.35u
+  xpd1_1 (dum gpd1 yp1_1 vdda) pfet33 w=2.5u l=0.35u
+  xe2 (icp2 en2b vdda vssa) pc_inv
+  xf2 (en2b en2 vdda vssa) pc_inv
+  // group 2: 4 unit(s)
+  xgno2 (dnc en2b gno2 vdda vssa) pc_nor2n
+  xgnd2 (dnt en2b gnd2 vdda vssa) pc_nor2n
+  xgpo2 (upt en2 gpo2 vdda vssa) pc_nand2p
+  xgpd2 (upc en2 gpd2 vdda vssa) pc_nand2p
+  xn2_0 (xn2_0 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc2_0 (yn2_0 vb2 xn2_0 vssa) nfet33 w=6u l=0.5u
+  xno2_0 (vctrl gno2 yn2_0 vssa) nfet33 w=1.5u l=0.35u
+  xnd2_0 (dum gnd2 yn2_0 vssa) nfet33 w=1.5u l=0.35u
+  xp2_0 (xp2_0 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc2_0 (yp2_0 vb3 xp2_0 vdda) pfet33 w=12u l=0.5u
+  xpo2_0 (vctrl gpo2 yp2_0 vdda) pfet33 w=2.5u l=0.35u
+  xpd2_0 (dum gpd2 yp2_0 vdda) pfet33 w=2.5u l=0.35u
+  xn2_1 (xn2_1 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc2_1 (yn2_1 vb2 xn2_1 vssa) nfet33 w=6u l=0.5u
+  xno2_1 (vctrl gno2 yn2_1 vssa) nfet33 w=1.5u l=0.35u
+  xnd2_1 (dum gnd2 yn2_1 vssa) nfet33 w=1.5u l=0.35u
+  xp2_1 (xp2_1 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc2_1 (yp2_1 vb3 xp2_1 vdda) pfet33 w=12u l=0.5u
+  xpo2_1 (vctrl gpo2 yp2_1 vdda) pfet33 w=2.5u l=0.35u
+  xpd2_1 (dum gpd2 yp2_1 vdda) pfet33 w=2.5u l=0.35u
+  xn2_2 (xn2_2 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc2_2 (yn2_2 vb2 xn2_2 vssa) nfet33 w=6u l=0.5u
+  xno2_2 (vctrl gno2 yn2_2 vssa) nfet33 w=1.5u l=0.35u
+  xnd2_2 (dum gnd2 yn2_2 vssa) nfet33 w=1.5u l=0.35u
+  xp2_2 (xp2_2 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc2_2 (yp2_2 vb3 xp2_2 vdda) pfet33 w=12u l=0.5u
+  xpo2_2 (vctrl gpo2 yp2_2 vdda) pfet33 w=2.5u l=0.35u
+  xpd2_2 (dum gpd2 yp2_2 vdda) pfet33 w=2.5u l=0.35u
+  xn2_3 (xn2_3 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc2_3 (yn2_3 vb2 xn2_3 vssa) nfet33 w=6u l=0.5u
+  xno2_3 (vctrl gno2 yn2_3 vssa) nfet33 w=1.5u l=0.35u
+  xnd2_3 (dum gnd2 yn2_3 vssa) nfet33 w=1.5u l=0.35u
+  xp2_3 (xp2_3 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc2_3 (yp2_3 vb3 xp2_3 vdda) pfet33 w=12u l=0.5u
+  xpo2_3 (vctrl gpo2 yp2_3 vdda) pfet33 w=2.5u l=0.35u
+  xpd2_3 (dum gpd2 yp2_3 vdda) pfet33 w=2.5u l=0.35u
+  xe3 (icp3 en3b vdda vssa) pc_inv
+  xf3 (en3b en3 vdda vssa) pc_inv
+  // group 3: 8 unit(s)
+  xgno3 (dnc en3b gno3 vdda vssa) pc_nor2n
+  xgnd3 (dnt en3b gnd3 vdda vssa) pc_nor2n
+  xgpo3 (upt en3 gpo3 vdda vssa) pc_nand2p
+  xgpd3 (upc en3 gpd3 vdda vssa) pc_nand2p
+  xn3_0 (xn3_0 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_0 (yn3_0 vb2 xn3_0 vssa) nfet33 w=6u l=0.5u
+  xno3_0 (vctrl gno3 yn3_0 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_0 (dum gnd3 yn3_0 vssa) nfet33 w=1.5u l=0.35u
+  xp3_0 (xp3_0 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_0 (yp3_0 vb3 xp3_0 vdda) pfet33 w=12u l=0.5u
+  xpo3_0 (vctrl gpo3 yp3_0 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_0 (dum gpd3 yp3_0 vdda) pfet33 w=2.5u l=0.35u
+  xn3_1 (xn3_1 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_1 (yn3_1 vb2 xn3_1 vssa) nfet33 w=6u l=0.5u
+  xno3_1 (vctrl gno3 yn3_1 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_1 (dum gnd3 yn3_1 vssa) nfet33 w=1.5u l=0.35u
+  xp3_1 (xp3_1 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_1 (yp3_1 vb3 xp3_1 vdda) pfet33 w=12u l=0.5u
+  xpo3_1 (vctrl gpo3 yp3_1 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_1 (dum gpd3 yp3_1 vdda) pfet33 w=2.5u l=0.35u
+  xn3_2 (xn3_2 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_2 (yn3_2 vb2 xn3_2 vssa) nfet33 w=6u l=0.5u
+  xno3_2 (vctrl gno3 yn3_2 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_2 (dum gnd3 yn3_2 vssa) nfet33 w=1.5u l=0.35u
+  xp3_2 (xp3_2 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_2 (yp3_2 vb3 xp3_2 vdda) pfet33 w=12u l=0.5u
+  xpo3_2 (vctrl gpo3 yp3_2 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_2 (dum gpd3 yp3_2 vdda) pfet33 w=2.5u l=0.35u
+  xn3_3 (xn3_3 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_3 (yn3_3 vb2 xn3_3 vssa) nfet33 w=6u l=0.5u
+  xno3_3 (vctrl gno3 yn3_3 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_3 (dum gnd3 yn3_3 vssa) nfet33 w=1.5u l=0.35u
+  xp3_3 (xp3_3 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_3 (yp3_3 vb3 xp3_3 vdda) pfet33 w=12u l=0.5u
+  xpo3_3 (vctrl gpo3 yp3_3 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_3 (dum gpd3 yp3_3 vdda) pfet33 w=2.5u l=0.35u
+  xn3_4 (xn3_4 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_4 (yn3_4 vb2 xn3_4 vssa) nfet33 w=6u l=0.5u
+  xno3_4 (vctrl gno3 yn3_4 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_4 (dum gnd3 yn3_4 vssa) nfet33 w=1.5u l=0.35u
+  xp3_4 (xp3_4 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_4 (yp3_4 vb3 xp3_4 vdda) pfet33 w=12u l=0.5u
+  xpo3_4 (vctrl gpo3 yp3_4 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_4 (dum gpd3 yp3_4 vdda) pfet33 w=2.5u l=0.35u
+  xn3_5 (xn3_5 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_5 (yn3_5 vb2 xn3_5 vssa) nfet33 w=6u l=0.5u
+  xno3_5 (vctrl gno3 yn3_5 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_5 (dum gnd3 yn3_5 vssa) nfet33 w=1.5u l=0.35u
+  xp3_5 (xp3_5 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_5 (yp3_5 vb3 xp3_5 vdda) pfet33 w=12u l=0.5u
+  xpo3_5 (vctrl gpo3 yp3_5 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_5 (dum gpd3 yp3_5 vdda) pfet33 w=2.5u l=0.35u
+  xn3_6 (xn3_6 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_6 (yn3_6 vb2 xn3_6 vssa) nfet33 w=6u l=0.5u
+  xno3_6 (vctrl gno3 yn3_6 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_6 (dum gnd3 yn3_6 vssa) nfet33 w=1.5u l=0.35u
+  xp3_6 (xp3_6 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_6 (yp3_6 vb3 xp3_6 vdda) pfet33 w=12u l=0.5u
+  xpo3_6 (vctrl gpo3 yp3_6 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_6 (dum gpd3 yp3_6 vdda) pfet33 w=2.5u l=0.35u
+  xn3_7 (xn3_7 vbn vssa vssa) nfet33 w=24u l=5.6u
+  xnc3_7 (yn3_7 vb2 xn3_7 vssa) nfet33 w=6u l=0.5u
+  xno3_7 (vctrl gno3 yn3_7 vssa) nfet33 w=1.5u l=0.35u
+  xnd3_7 (dum gnd3 yn3_7 vssa) nfet33 w=1.5u l=0.35u
+  xp3_7 (xp3_7 vbp vdda vdda) pfet33 w=60u l=4u
+  xpc3_7 (yp3_7 vb3 xp3_7 vdda) pfet33 w=12u l=0.5u
+  xpo3_7 (vctrl gpo3 yp3_7 vdda) pfet33 w=2.5u l=0.35u
+  xpd3_7 (dum gpd3 yp3_7 vdda) pfet33 w=2.5u l=0.35u
+ends
+
+// ==================== loop_filter ====================
+// loop_filter: C1 = 60.0 pF in series with R = 32.0 kohm * (0.7 + 0.075*lfr), C2 = 0.00 pF
+subckt loop_filter (vdda vssa vddd vssd vctrl lfr2 lfr1 lfr0)
+  // control inverters (VDDD domain): switch on when the bit is 0
+  xip0 (s0 lfr0 vddd vddd) pfet33 w=2.4u l=0.28u
+  xin0 (s0 lfr0 vssd vssd) nfet33 w=1u l=0.28u
+  xip1 (s1 lfr1 vddd vddd) pfet33 w=2.4u l=0.28u
+  xin1 (s1 lfr1 vssd vssd) nfet33 w=1u l=0.28u
+  xip2 (s2 lfr2 vddd vddd) pfet33 w=2.4u l=0.28u
+  xin2 (s2 lfr2 vssd vssd) nfet33 w=1u l=0.28u
+  xc1_0 (vctrl x) cap_mim_2f0_m2m3_noshield c_width=85.75u c_length=85.75u
+  xc1_1 (vctrl x) cap_mim_2f0_m2m3_noshield c_width=85.75u c_length=85.75u
+  xc1_2 (vctrl x) cap_mim_2f0_m2m3_noshield c_width=85.75u c_length=85.75u
+  xc1_3 (vctrl x) cap_mim_2f0_m2m3_noshield c_width=85.75u c_length=85.75u
+  xrb (x n2 vssa) ppolyf_u_1k r_width=2u r_length=44.71u
+  xr2 (n2 n1 vssa) ppolyf_u_1k r_width=2u r_length=19.11u
+  xs2 (n2 s2 n1 vssa) nfet33 w=24u l=0.28u
+  xr1 (n1 n0 vssa) ppolyf_u_1k r_width=2u r_length=9.51u
+  xs1 (n1 s1 n0 vssa) nfet33 w=24u l=0.28u
+  xr0 (n0 vssa vssa) ppolyf_u_1k r_width=2u r_length=4.71u
+  xs0 (n0 s0 vssa vssa) nfet33 w=24u l=0.28u
+ends
+
+// ==================== vco ====================
+subckt vc_inv (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xn (y a vss vss) nfet33 w=1u l=0.28u
+ends
+subckt vc_inv2 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=4.8u l=0.28u
+  xn (y a vss vss) nfet33 w=2u l=0.28u
+ends
+subckt vc_inv4 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=9.6u l=0.28u
+  xn (y a vss vss) nfet33 w=4u l=0.28u
+ends
+subckt vc_inv8 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=19.2u l=0.28u
+  xn (y a vss vss) nfet33 w=8u l=0.28u
+ends
+subckt vc_nand2 (a b y vdd vss)
+  xp1 (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xp2 (y b vdd vdd) pfet33 w=2.4u l=0.28u
+  xn1 (y a n1 vss) nfet33 w=2u l=0.28u
+  xn2 (n1 b vss vss) nfet33 w=2u l=0.28u
+ends
+subckt vc_nor2 (a b y vdd vss)
+  xp1 (p1 a vdd vdd) pfet33 w=4.8u l=0.28u
+  xp2 (y b p1 vdd) pfet33 w=4.8u l=0.28u
+  xn1 (y a vss vss) nfet33 w=1u l=0.28u
+  xn2 (y b vss vss) nfet33 w=1u l=0.28u
+ends
+subckt vc_tg (a b en enb vdd vss)
+  xp (a enb b vdd) pfet33 w=2.4u l=0.28u
+  xn (a en b vss) nfet33 w=1u l=0.28u
+ends
+// vco: two LC cores (band 1: core h, band 0: core l)
+subckt vco (vdda vssa vddd vssd vctrl vcop vcon rst_n pll_en pll_byp band capb4 capb3 capb2 capb1 capb0 vb0 vb1 vb2 vb3 vtail_mon)
+  // enable = rst_n & pll_en & !pll_byp; selh / sell = enabled core
+  xe1 (rst_n pll_en e1 vdda vssa) vc_nand2
+  xe2 (e1 pll_byp en vdda vssa) vc_nor2
+  xe3 (en enb vdda vssa) vc_inv
+  xb0 (band bandb vdda vssa) vc_inv
+  xsh0 (en band selhb vdda vssa) vc_nand2
+  xsh1 (selhb selh vdda vssa) vc_inv4
+  xsl0 (en bandb sellb vdda vssa) vc_nand2
+  xsl1 (sellb sell vdda vssa) vc_inv4
+  // vsw: VDDA behind 1 Mohm and 11 pF. It supplies only the last gate driver of the capacitor-bank and
+  // output switches, so that supply ripple does not modulate their on-resistance (and with it the
+  // frequency). Every input of these drivers is a full-swing VDDA-domain signal: no gate on vsw can
+  // draw a static current, whatever the voltage of vsw, so the rail has a single operating point.
+  xsoh (selhb selhs vsw vssa) vc_inv2
+  xsol (sellb sells vsw vssa) vc_inv2
+  xrsw (vdda vsw vssa) ppolyf_u_3k r_width=1u r_length=333u
+  xcsw (vsw vssa) cap_nmos_03v3 c_width=50u c_length=50u
+  // vnw: the same for the n-wells of the PMOS pairs (only junction leakage flows)
+  xrnw (vdda vnw vssa) ppolyf_u_3k r_width=1u r_length=333u
+  xcnw (vnw vssa) cap_nmos_03v3 c_width=50u c_length=50u
+  // bias: 80 uA reference, filtered mirror gate, cascode bias
+  xrn (vgr vb0 vssa vssa) nfet33 w=6u l=2u m=8
+  xrp (vgr vgr vdda vdda) pfet33 w=42u l=1u
+  xrpu (vgr en vdda vdda) pfet33 w=1u l=0.5u
+  xrf (vgr vgt vssa) ppolyf_u_3k r_width=1u r_length=333u
+  xcf (vdda vgt vdda vdda) pfet33 w=50u l=50u
+  xcn (vcas vb0 vssa vssa) nfet33 w=6u l=2u
+  xcp (vcas vcas vdda vdda) pfet33 w=2u l=2u
+  xcpu (vcas en vdda vdda) pfet33 w=1u l=0.5u
+  xrm (vgt vtail_mon vssa) ppolyf_u_3k r_width=1u r_length=333u
+  // varactor gate biases: 10 uA into 90 k + 76 k, about 0.90 V and 1.66 V, independent of the supply
+  xbvp (vbvx vb1 vdda vdda) pfet33 w=14u l=2u
+  xbvk (vbva vb3 vbvx vdda) pfet33 w=14u l=0.5u
+  xbvr1 (vbva vbvb vssa) ppolyf_u_1k r_width=1u r_length=75.9u
+  xbvr2 (vbvb vssa vssa) ppolyf_u_1k r_width=1u r_length=89.9u
+  xbvc1 (vbva vssa) cap_nmos_03v3 c_width=50u c_length=50u
+  xbvc2 (vbvb vssa) cap_nmos_03v3 c_width=50u c_length=50u
+  // common-mode bias of the output nodes: the 0.9 V varactor bias through 300 kohm (not from the supply)
+  xrop (vbvb vcop vssa) ppolyf_u_3k r_width=1u r_length=100u
+  xron (vbvb vcon vssa) ppolyf_u_3k r_width=1u r_length=100u
+  // ---- core h ----
+  xlh (hp hn hct vssa) ind_sym_4n5
+  xn1h (hp hn vssa vssa) nfet33 w=66.67u l=0.35u nf=7 m=3
+  xn2h (hn hp vssa vssa) nfet33 w=66.67u l=0.35u nf=7 m=3
+  xp1h (hp hn htop vnw) pfet33 w=80u l=0.35u nf=8 m=5
+  xp2h (hn hp htop vnw) pfet33 w=80u l=0.35u nf=8 m=5
+  xctoph (htop vssa) cap_nmos_03v3 c_width=40u c_length=40u
+  xcfph_0 (hp vssa) cap_mim_2f0_m2m3_noshield c_width=19.80u c_length=19.80u
+  xcfnh_0 (hn vssa) cap_mim_2f0_m2m3_noshield c_width=19.80u c_length=19.80u
+  xwnh (vctrl selh vwh vssa) nfet33 w=4u l=0.5u
+  xwph (vctrl selhb vwh vdda) pfet33 w=8u l=0.5u
+  xwuh (vwh selh vdda vdda) pfet33 w=1u l=0.5u
+  xcvhpa_0 (hp vghpa) cap_mim_2f0_m2m3_noshield c_width=24.75u c_length=24.75u
+  xrvhpa (vghpa vbva vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvpha0 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha1 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha2 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha3 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha4 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha5 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha6 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha7 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha8 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpha9 (vghpa vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xcvhpb_0 (hp vghpb) cap_mim_2f0_m2m3_noshield c_width=24.75u c_length=24.75u
+  xrvhpb (vghpb vbvb vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvphb0 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb1 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb2 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb3 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb4 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb5 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb6 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb7 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb8 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvphb9 (vghpb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xcvhna_0 (hn vghna) cap_mim_2f0_m2m3_noshield c_width=24.75u c_length=24.75u
+  xrvhna (vghna vbva vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvnha0 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha1 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha2 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha3 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha4 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha5 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha6 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha7 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha8 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnha9 (vghna vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xcvhnb_0 (hn vghnb) cap_mim_2f0_m2m3_noshield c_width=24.75u c_length=24.75u
+  xrvhnb (vghnb vbvb vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvnhb0 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb1 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb2 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb3 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb4 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb5 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb6 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb7 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb8 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnhb9 (vghnb vwh) cap_nmos_03v3_b c_width=10u c_length=1u
+  xgh0 (capb0 selh gh0b vdda vssa) vc_nand2
+  xhh0 (gh0b gh0 vsw vssa) vc_inv4
+  xcah0_0 (hp sah0) cap_mim_2f0_m2m3_noshield c_width=11.18u c_length=11.18u
+  xcbh0_0 (hn sbh0) cap_mim_2f0_m2m3_noshield c_width=11.18u c_length=11.18u
+  xswh0 (sah0 gh0 sbh0 vssa) nfet33 w=64.77u l=0.28u nf=8
+  xdah0 (sah0 gh0 vssa vssa) nfet33 w=4.05u l=0.28u
+  xdbh0 (sbh0 gh0 vssa vssa) nfet33 w=4.05u l=0.28u
+  xuah0 (sah0 gh0 vbva vbva) pfet33 w=1u l=1u
+  xubh0 (sbh0 gh0 vbva vbva) pfet33 w=1u l=1u
+  xgh1 (capb1 selh gh1b vdda vssa) vc_nand2
+  xhh1 (gh1b gh1 vsw vssa) vc_inv4
+  xcah1_0 (hp sah1) cap_mim_2f0_m2m3_noshield c_width=15.81u c_length=15.81u
+  xcbh1_0 (hn sbh1) cap_mim_2f0_m2m3_noshield c_width=15.81u c_length=15.81u
+  xswh1 (sah1 gh1 sbh1 vssa) nfet33 w=64.77u l=0.28u nf=8 m=2
+  xdah1 (sah1 gh1 vssa vssa) nfet33 w=8.1u l=0.28u
+  xdbh1 (sbh1 gh1 vssa vssa) nfet33 w=8.1u l=0.28u
+  xuah1 (sah1 gh1 vbva vbva) pfet33 w=1u l=1u
+  xubh1 (sbh1 gh1 vbva vbva) pfet33 w=1u l=1u
+  xgh2 (capb2 selh gh2b vdda vssa) vc_nand2
+  xhh2 (gh2b gh2 vsw vssa) vc_inv4
+  xcah2_0 (hp sah2) cap_mim_2f0_m2m3_noshield c_width=22.36u c_length=22.36u
+  xcbh2_0 (hn sbh2) cap_mim_2f0_m2m3_noshield c_width=22.36u c_length=22.36u
+  xswh2 (sah2 gh2 sbh2 vssa) nfet33 w=86.36u l=0.28u nf=11 m=3
+  xdah2 (sah2 gh2 vssa vssa) nfet33 w=16.19u l=0.28u
+  xdbh2 (sbh2 gh2 vssa vssa) nfet33 w=16.19u l=0.28u
+  xuah2 (sah2 gh2 vbva vbva) pfet33 w=1u l=1u
+  xubh2 (sbh2 gh2 vbva vbva) pfet33 w=1u l=1u
+  xgh3 (capb3 selh gh3b vdda vssa) vc_nand2
+  xhh3 (gh3b gh3 vsw vssa) vc_inv4
+  xcah3_0 (hp sah3) cap_mim_2f0_m2m3_noshield c_width=31.62u c_length=31.62u
+  xcbh3_0 (hn sbh3) cap_mim_2f0_m2m3_noshield c_width=31.62u c_length=31.62u
+  xswh3 (sah3 gh3 sbh3 vssa) nfet33 w=86.36u l=0.28u nf=11 m=6
+  xdah3 (sah3 gh3 vssa vssa) nfet33 w=32.38u l=0.28u
+  xdbh3 (sbh3 gh3 vssa vssa) nfet33 w=32.38u l=0.28u
+  xuah3 (sah3 gh3 vbva vbva) pfet33 w=1u l=1u
+  xubh3 (sbh3 gh3 vbva vbva) pfet33 w=1u l=1u
+  xgh4 (capb4 selh gh4b vdda vssa) vc_nand2
+  xhh4 (gh4b gh4 vsw vssa) vc_inv4
+  xcah4_0 (hp sah4) cap_mim_2f0_m2m3_noshield c_width=44.72u c_length=44.72u
+  xcbh4_0 (hn sbh4) cap_mim_2f0_m2m3_noshield c_width=44.72u c_length=44.72u
+  xswh4 (sah4 gh4 sbh4 vssa) nfet33 w=94.21u l=0.28u nf=12 m=11
+  xdah4 (sah4 gh4 vssa vssa) nfet33 w=64.77u l=0.28u
+  xdbh4 (sbh4 gh4 vssa vssa) nfet33 w=64.77u l=0.28u
+  xuah4 (sah4 gh4 vbva vbva) pfet33 w=1u l=1u
+  xubh4 (sbh4 gh4 vbva vbva) pfet33 w=1u l=1u
+  xihb (selh sxhb vdda vssa) vc_inv
+  xthb (vcas gkhb selh sxhb vdda vssa) vc_tg
+  xuhb (gkhb selh vdda vdda) pfet33 w=1u l=0.5u
+  xmhb (mdhb vgt vdda vdda) pfet33 w=42u l=1u m=14
+  xkhb (htop gkhb mdhb vdda) pfet33 w=20u l=0.5u m=14
+  xah2 (capb2 selh sh2n vdda vssa) vc_nand2
+  xbh2 (sh2n sh2 vdda vssa) vc_inv
+  xih2 (sh2 sxh2 vdda vssa) vc_inv
+  xth2 (vcas gkh2 sh2 sxh2 vdda vssa) vc_tg
+  xuh2 (gkh2 sh2 vdda vdda) pfet33 w=1u l=0.5u
+  xmh2 (mdh2 vgt vdda vdda) pfet33 w=42u l=1u m=4
+  xkh2 (htop gkh2 mdh2 vdda) pfet33 w=20u l=0.5u m=4
+  xah3 (capb3 selh sh3n vdda vssa) vc_nand2
+  xbh3 (sh3n sh3 vdda vssa) vc_inv
+  xih3 (sh3 sxh3 vdda vssa) vc_inv
+  xth3 (vcas gkh3 sh3 sxh3 vdda vssa) vc_tg
+  xuh3 (gkh3 sh3 vdda vdda) pfet33 w=1u l=0.5u
+  xmh3 (mdh3 vgt vdda vdda) pfet33 w=42u l=1u m=8
+  xkh3 (htop gkh3 mdh3 vdda) pfet33 w=20u l=0.5u m=8
+  xah4 (capb4 selh sh4n vdda vssa) vc_nand2
+  xbh4 (sh4n sh4 vdda vssa) vc_inv
+  xih4 (sh4 sxh4 vdda vssa) vc_inv
+  xth4 (vcas gkh4 sh4 sxh4 vdda vssa) vc_tg
+  xuh4 (gkh4 sh4 vdda vdda) pfet33 w=1u l=0.5u
+  xmh4 (mdh4 vgt vdda vdda) pfet33 w=42u l=1u m=16
+  xkh4 (htop gkh4 mdh4 vdda) pfet33 w=20u l=0.5u m=16
+  xcchp (hp mohp) cap_mim_2f0_m2m3_noshield c_width=15u c_length=15u
+  xoshp (mohp selhs vcop vssa) nfet33 w=8u l=0.28u
+  xodhp (mohp selhb vssa vssa) nfet33 w=1u l=0.28u
+  xcchn (hn mohn) cap_mim_2f0_m2m3_noshield c_width=15u c_length=15u
+  xoshn (mohn selhs vcon vssa) nfet33 w=8u l=0.28u
+  xodhn (mohn selhb vssa vssa) nfet33 w=1u l=0.28u
+  // ---- core l ----
+  xll (lp ln lct vssa) ind_sym_4n5
+  xn1l (lp ln vssa vssa) nfet33 w=86.67u l=0.35u nf=9 m=6
+  xn2l (ln lp vssa vssa) nfet33 w=86.67u l=0.35u nf=9 m=6
+  xp1l (lp ln ltop vnw) pfet33 w=94.55u l=0.35u nf=9 m=11
+  xp2l (ln lp ltop vnw) pfet33 w=94.55u l=0.35u nf=9 m=11
+  xctopl (ltop vssa) cap_nmos_03v3 c_width=40u c_length=40u
+  xcfpl_0 (lp vssa) cap_mim_2f0_m2m3_noshield c_width=17.99u c_length=17.99u
+  xcfnl_0 (ln vssa) cap_mim_2f0_m2m3_noshield c_width=17.99u c_length=17.99u
+  xwnl (vctrl sell vwl vssa) nfet33 w=4u l=0.5u
+  xwpl (vctrl sellb vwl vdda) pfet33 w=8u l=0.5u
+  xwul (vwl sell vdda vdda) pfet33 w=1u l=0.5u
+  xcvlpa_0 (lp vglpa) cap_mim_2f0_m2m3_noshield c_width=35.01u c_length=35.01u
+  xrvlpa (vglpa vbva vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvpla0 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla1 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla2 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla3 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla4 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla5 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla6 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla7 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla8 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla9 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla10 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla11 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla12 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla13 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla14 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla15 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla16 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla17 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla18 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvpla19 (vglpa vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xcvlpb_0 (lp vglpb) cap_mim_2f0_m2m3_noshield c_width=35.01u c_length=35.01u
+  xrvlpb (vglpb vbvb vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvplb0 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb1 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb2 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb3 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb4 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb5 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb6 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb7 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb8 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb9 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb10 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb11 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb12 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb13 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb14 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb15 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb16 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb17 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb18 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvplb19 (vglpb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xcvlna_0 (ln vglna) cap_mim_2f0_m2m3_noshield c_width=35.01u c_length=35.01u
+  xrvlna (vglna vbva vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvnla0 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla1 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla2 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla3 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla4 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla5 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla6 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla7 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla8 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla9 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla10 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla11 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla12 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla13 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla14 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla15 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla16 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla17 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla18 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnla19 (vglna vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xcvlnb_0 (ln vglnb) cap_mim_2f0_m2m3_noshield c_width=35.01u c_length=35.01u
+  xrvlnb (vglnb vbvb vssa) ppolyf_u_3k r_width=1u r_length=167u
+  xvnlb0 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb1 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb2 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb3 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb4 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb5 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb6 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb7 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb8 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb9 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb10 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb11 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb12 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb13 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb14 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb15 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb16 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb17 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb18 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xvnlb19 (vglnb vwl) cap_nmos_03v3_b c_width=10u c_length=1u
+  xgl0 (capb0 sell gl0b vdda vssa) vc_nand2
+  xhl0 (gl0b gl0 vsw vssa) vc_inv4
+  xcal0_0 (lp sal0) cap_mim_2f0_m2m3_noshield c_width=15.78u c_length=15.78u
+  xcbl0_0 (ln sbl0) cap_mim_2f0_m2m3_noshield c_width=15.78u c_length=15.78u
+  xswl0 (sal0 gl0 sbl0 vssa) nfet33 w=48.26u l=0.28u nf=6 m=2
+  xdal0 (sal0 gl0 vssa vssa) nfet33 w=6.03u l=0.28u
+  xdbl0 (sbl0 gl0 vssa vssa) nfet33 w=6.03u l=0.28u
+  xual0 (sal0 gl0 vbva vbva) pfet33 w=1u l=1u
+  xubl0 (sbl0 gl0 vbva vbva) pfet33 w=1u l=1u
+  xgl1 (capb1 sell gl1b vdda vssa) vc_nand2
+  xhl1 (gl1b gl1 vsw vssa) vc_inv4
+  xcal1_0 (lp sal1) cap_mim_2f0_m2m3_noshield c_width=22.32u c_length=22.32u
+  xcbl1_0 (ln sbl1) cap_mim_2f0_m2m3_noshield c_width=22.32u c_length=22.32u
+  xswl1 (sal1 gl1 sbl1 vssa) nfet33 w=64.35u l=0.28u nf=8 m=3
+  xdal1 (sal1 gl1 vssa vssa) nfet33 w=12.06u l=0.28u
+  xdbl1 (sbl1 gl1 vssa vssa) nfet33 w=12.06u l=0.28u
+  xual1 (sal1 gl1 vbva vbva) pfet33 w=1u l=1u
+  xubl1 (sbl1 gl1 vbva vbva) pfet33 w=1u l=1u
+  xgl2 (capb2 sell gl2b vdda vssa) vc_nand2
+  xhl2 (gl2b gl2 vsw vssa) vc_inv4
+  xcal2_0 (lp sal2) cap_mim_2f0_m2m3_noshield c_width=31.56u c_length=31.56u
+  xcbl2_0 (ln sbl2) cap_mim_2f0_m2m3_noshield c_width=31.56u c_length=31.56u
+  xswl2 (sal2 gl2 sbl2 vssa) nfet33 w=77.22u l=0.28u nf=10 m=5
+  xdal2 (sal2 gl2 vssa vssa) nfet33 w=24.13u l=0.28u
+  xdbl2 (sbl2 gl2 vssa vssa) nfet33 w=24.13u l=0.28u
+  xual2 (sal2 gl2 vbva vbva) pfet33 w=1u l=1u
+  xubl2 (sbl2 gl2 vbva vbva) pfet33 w=1u l=1u
+  xgl3 (capb3 sell gl3b vdda vssa) vc_nand2
+  xhl3 (gl3b gl3 vsw vssa) vc_inv4
+  xcal3_0 (lp sal3) cap_mim_2f0_m2m3_noshield c_width=44.63u c_length=44.63u
+  xcbl3_0 (ln sbl3) cap_mim_2f0_m2m3_noshield c_width=44.63u c_length=44.63u
+  xswl3 (sal3 gl3 sbl3 vssa) nfet33 w=85.8u l=0.28u nf=11 m=9
+  xdal3 (sal3 gl3 vssa vssa) nfet33 w=48.26u l=0.28u
+  xdbl3 (sbl3 gl3 vssa vssa) nfet33 w=48.26u l=0.28u
+  xual3 (sal3 gl3 vbva vbva) pfet33 w=1u l=1u
+  xubl3 (sbl3 gl3 vbva vbva) pfet33 w=1u l=1u
+  xgl4 (capb4 sell gl4b vdda vssa) vc_nand2
+  xhl4 (gl4b gl4 vsw vssa) vc_inv4
+  xcal4_0 (lp sal4) cap_mim_2f0_m2m3_noshield c_width=63.12u c_length=63.12u
+  xcbl4_0 (ln sbl4) cap_mim_2f0_m2m3_noshield c_width=63.12u c_length=63.12u
+  xswl4 (sal4 gl4 sbl4 vssa) nfet33 w=90.84u l=0.28u nf=11 m=17
+  xdal4 (sal4 gl4 vssa vssa) nfet33 w=48.26u l=0.28u m=2
+  xdbl4 (sbl4 gl4 vssa vssa) nfet33 w=48.26u l=0.28u m=2
+  xual4 (sal4 gl4 vbva vbva) pfet33 w=1u l=1u
+  xubl4 (sbl4 gl4 vbva vbva) pfet33 w=1u l=1u
+  xilb (sell sxlb vdda vssa) vc_inv
+  xtlb (vcas gklb sell sxlb vdda vssa) vc_tg
+  xulb (gklb sell vdda vdda) pfet33 w=1u l=0.5u
+  xmlb (mdlb vgt vdda vdda) pfet33 w=42u l=1u m=18
+  xklb (ltop gklb mdlb vdda) pfet33 w=20u l=0.5u m=18
+  xal2 (capb2 sell sl2n vdda vssa) vc_nand2
+  xbl2 (sl2n sl2 vdda vssa) vc_inv
+  xil2 (sl2 sxl2 vdda vssa) vc_inv
+  xtl2 (vcas gkl2 sl2 sxl2 vdda vssa) vc_tg
+  xul2 (gkl2 sl2 vdda vdda) pfet33 w=1u l=0.5u
+  xml2 (mdl2 vgt vdda vdda) pfet33 w=42u l=1u m=7
+  xkl2 (ltop gkl2 mdl2 vdda) pfet33 w=20u l=0.5u m=7
+  xal3 (capb3 sell sl3n vdda vssa) vc_nand2
+  xbl3 (sl3n sl3 vdda vssa) vc_inv
+  xil3 (sl3 sxl3 vdda vssa) vc_inv
+  xtl3 (vcas gkl3 sl3 sxl3 vdda vssa) vc_tg
+  xul3 (gkl3 sl3 vdda vdda) pfet33 w=1u l=0.5u
+  xml3 (mdl3 vgt vdda vdda) pfet33 w=42u l=1u m=14
+  xkl3 (ltop gkl3 mdl3 vdda) pfet33 w=20u l=0.5u m=14
+  xal4 (capb4 sell sl4n vdda vssa) vc_nand2
+  xbl4 (sl4n sl4 vdda vssa) vc_inv
+  xil4 (sl4 sxl4 vdda vssa) vc_inv
+  xtl4 (vcas gkl4 sl4 sxl4 vdda vssa) vc_tg
+  xul4 (gkl4 sl4 vdda vdda) pfet33 w=1u l=0.5u
+  xml4 (mdl4 vgt vdda vdda) pfet33 w=42u l=1u m=28
+  xkl4 (ltop gkl4 mdl4 vdda) pfet33 w=20u l=0.5u m=28
+  xcclp (lp molp) cap_mim_2f0_m2m3_noshield c_width=15u c_length=15u
+  xoslp (molp sells vcop vssa) nfet33 w=8u l=0.28u
+  xodlp (molp sellb vssa vssa) nfet33 w=1u l=0.28u
+  xccln (ln moln) cap_mim_2f0_m2m3_noshield c_width=15u c_length=15u
+  xosln (moln sells vcon vssa) nfet33 w=8u l=0.28u
+  xodln (moln sellb vssa vssa) nfet33 w=1u l=0.28u
+ends
+
+// ==================== analog_test ====================
+subckt at_inv (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xn (y a vss vss) nfet33 w=1u l=0.28u
+ends
+subckt at_inv2 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=4.8u l=0.28u
+  xn (y a vss vss) nfet33 w=2u l=0.28u
+ends
+subckt at_inv4 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=9.6u l=0.28u
+  xn (y a vss vss) nfet33 w=4u l=0.28u
+ends
+subckt at_inv8 (a y vdd vss)
+  xp (y a vdd vdd) pfet33 w=19.2u l=0.28u
+  xn (y a vss vss) nfet33 w=8u l=0.28u
+ends
+subckt at_nand2 (a b y vdd vss)
+  xp1 (y a vdd vdd) pfet33 w=2.4u l=0.28u
+  xp2 (y b vdd vdd) pfet33 w=2.4u l=0.28u
+  xn1 (y a n1 vss) nfet33 w=2u l=0.28u
+  xn2 (n1 b vss vss) nfet33 w=2u l=0.28u
+ends
+subckt at_nor2 (a b y vdd vss)
+  xp1 (p1 a vdd vdd) pfet33 w=4.8u l=0.28u
+  xp2 (y b p1 vdd) pfet33 w=4.8u l=0.28u
+  xn1 (y a vss vss) nfet33 w=1u l=0.28u
+  xn2 (y b vss vss) nfet33 w=1u l=0.28u
+ends
+subckt at_tg (a b en enb vdd vss)
+  xp (a enb b vdd) pfet33 w=2.4u l=0.28u
+  xn (a en b vss) nfet33 w=1u l=0.28u
+ends
+// analog_test: VCTRL force paths and ATEST multiplexer
+subckt analog_test (vdda vssa vddd vssd vctrl vctrl_test atest rst_n pll_en pll_byp vcforce vctest_en atsel1 atsel0 icp_mon vtail_mon vb0 vb1 vb2 vb3)
+  xc2x (vctrl vssa) cap_mim_2f0_m2m3_noshield c_width=31.6u c_length=31.6u
+  // decode (VDDA domain)
+  xa1 (rst_n pll_en a1 vdda vssa) at_nand2
+  xa2 (a1 pll_byp core vdda vssa) at_nor2
+  xa3 (core coreb vdda vssa) at_inv
+  xa4 (vctest_en tstb vdda vssa) at_inv
+  xa5 (core vctest_en t1 vdda vssa) at_nand2
+  xa6 (t1 ten vdda vssa) at_inv
+  xa7 (vcforce tstb f0 vdda vssa) at_nand2
+  xa8 (f0 coreb f1 vdda vssa) at_nor2
+  xa9 (f1 f1b vdda vssa) at_inv
+  xa10 (rst_n rstb vdda vssa) at_inv
+  xa11 (rstb rstbb vdda vssa) at_inv
+  // strong divider, only while forcing
+  xfp (dtop f1b vdda vdda) pfet33 w=40u l=0.28u
+  xrf1 (dtop mid vssa) ppolyf_u_1k r_width=2u r_length=5.91u
+  xrf2 (mid dbot vssa) ppolyf_u_1k r_width=2u r_length=5.91u
+  xfn (dbot f1 vssa vssa) nfet33 w=20u l=0.28u
+  xftn (mid f1 vctrl vssa) nfet33 w=12u l=0.5u
+  xftp (mid f1b vctrl vdda) pfet33 w=24u l=0.5u
+  // weak divider, only in reset
+  xwp (wtop rstbb vdda vdda) pfet33 w=2u l=0.5u
+  xrw1 (wtop wmid vssa) ppolyf_u_3k r_width=1u r_length=333.3u
+  xrw2 (wmid wbot vssa) ppolyf_u_3k r_width=1u r_length=333.3u
+  xwn (wbot rstb vssa vssa) nfet33 w=1u l=0.5u
+  xwtn (wmid rstb vctrl vssa) nfet33 w=2u l=1u
+  xwtp (wmid rstbb vctrl vdda) pfet33 w=4u l=1u
+  // external tuning input
+  xetn (vctrl_test ten vctrl vssa) nfet33 w=4u l=1u
+  xetp (vctrl_test t1 vctrl vdda) pfet33 w=8u l=1u
+  // ATEST multiplexer
+  xs0 (atsel0 s0b vdda vssa) at_inv
+  xs1 (atsel1 s1b vdda vssa) at_inv
+  xd1 (s1b atsel0 e1b vdda vssa) at_nand2
+  xd2 (atsel1 s0b e2b vdda vssa) at_nand2
+  xd3 (atsel1 atsel0 e3b vdda vssa) at_nand2
+  xe1 (e1b e1 vdda vssa) at_inv
+  xe2 (e2b e2 vdda vssa) at_inv
+  xe3 (e3b e3 vdda vssa) at_inv
+  xrv (vctrl vt1 vssa) ppolyf_u_3k r_width=1u r_length=33.3u
+  xm1n (vt1 e1 atest vssa) nfet33 w=2u l=1u
+  xm1p (vt1 e1b atest vdda) pfet33 w=4u l=1u
+  xm2n (icp_mon e2 atest vssa) nfet33 w=2u l=1u
+  xm2p (icp_mon e2b atest vdda) pfet33 w=4u l=1u
+  xm3n (vtail_mon e3 atest vssa) nfet33 w=2u l=1u
+  xm3p (vtail_mon e3b atest vdda) pfet33 w=4u l=1u
+ends
+
+// ==================== clock_path ====================
+// clock_path: VCO input buffers, feedback divider /N, reference divider /R, output
+// divider /P, bypass, glitch-free output gating, output drivers and monitor buffers of
+// the GF180MCU integer-N PLL.
+//
+// Devices: nfet33 / pfet33 (3.3 V MOS, kit wrappers), cap_mim_2f0_m2m3_noshield, ppolyf_u_1k.
+// NMOS bulks on vssd, PMOS bulks on vddd. Everything runs from vddd / vssd.
+//
+// Modes: run = rst_n & pll_en & !pll_byp enables the input buffers and releases
+// the dividers; bypass = rst_n & pll_byp passes FREF to the outputs; otherwise everything is
+// static, the outputs, ckref, ckfb and the monitors are low and only leakage flows.
+// out_en is synchronised to the selected output clock: the outputs start and stop with complete
+// pulses. Source selection (pll_byp, postdiv, pll_en, rst_n) acts immediately, so it must be
+// changed while out_en = 0, as the mode protocol of the PLL prescribes.
+// The VCO pins are AC-coupled; after run goes high the self-bias of the input inverters needs
+// about 5 ns (tt) to 8 ns (ss, 125 C, 3.0 V) before the VCO-rate clock appears; with a large
+// input amplitude the bias (and with it the output duty cycle) keeps settling for about 15 ns more.
+
+// Mode decode (static CMOS).
+//   run  = rst_n & pll_en & !pll_byp   PLL path alive: input buffers on, dividers released
+//   sb   = rst_n & pll_byp             bypass mode
+//   s1   = run & (P == 1)              output source = VCO clock
+//   sls  = (run & P != 1) | sb         output source = low-speed clock (/2, /4, /8 or FREF)
+//   en1/en2/en3                        enables of the /2, /4, /8 toggle stages
+//   s2/s4/s8                           low-speed source selects
+//   reqb = !(out_en & (run | sb))      output request (active low) for the synchroniser
+//   rs   = !(run | sb)                 asynchronous clear of the synchroniser when nothing is selected
+subckt cp_ctrl (vddd vssd rst_n pll_en pll_byp out_en pd1 pd0 run runb s1 sls reqb rs en1 en2 en3 s2 s4 s8 sb)
+  // run = rst_n & pll_en & !pll_byp
+  mp1 (bypb pll_byp vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn2 (bypb pll_byp vssd vssd) nfet33 w=0.5u l=0.28u
+  mp4 (runb0 rst_n vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp5 (runb0 pll_en vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp6 (runb0 bypb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn7 (runb0 rst_n k3a vssd) nfet33 w=0.5u l=0.28u
+  mn8 (k3a pll_en k3b vssd) nfet33 w=0.5u l=0.28u
+  mn9 (k3b bypb vssd vssd) nfet33 w=0.5u l=0.28u
+  mp10 (run0 runb0 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn11 (run0 runb0 vssd vssd) nfet33 w=0.5u l=0.28u
+  // buffered run / runb (reset lines of the dividers, input-buffer switches)
+  mp12 (runb run0 vddd vddd) pfet33 w=4.125u l=0.28u nf=2
+  mn13 (runb run0 vssd vssd) nfet33 w=1.5u l=0.28u
+  mp14 (run runb vddd vddd) pfet33 w=4.125u l=0.28u nf=2
+  mn15 (run runb vssd vssd) nfet33 w=1.5u l=0.28u
+  // bypass mode
+  mp17 (bymb rst_n vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp18 (bymb pll_byp vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn19 (bymb rst_n k16 vssd) nfet33 w=0.5u l=0.28u
+  mn20 (k16 pll_byp vssd vssd) nfet33 w=0.5u l=0.28u
+  mp21 (sb bymb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn22 (sb bymb vssd vssd) nfet33 w=0.5u l=0.28u
+  // anything selected / synchroniser clear
+  mp24 (rsb runb0 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp25 (rsb bymb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn26 (rsb runb0 k23 vssd) nfet33 w=0.5u l=0.28u
+  mn27 (k23 bymb vssd vssd) nfet33 w=0.5u l=0.28u
+  mp28 (rs rsb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn29 (rs rsb vssd vssd) nfet33 w=0.5u l=0.28u
+  // P decode: p1 = (P == 1)
+  mp31 (k30 pd0 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp32 (p1 pd1 k30 vddd) pfet33 w=1u l=0.28u nf=2
+  mn33 (p1 pd1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn34 (p1 pd0 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp35 (p1b p1 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn36 (p1b p1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp37 (pd1b pd1 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn38 (pd1b pd1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp39 (pd0b pd0 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn40 (pd0b pd0 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp42 (k41 p1b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp43 (s1 runb k41 vddd) pfet33 w=1u l=0.28u nf=2
+  mn44 (s1 runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mn45 (s1 p1b vssd vssd) nfet33 w=0.5u l=0.28u
+  mp47 (k46 p1 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp48 (en1 runb k46 vddd) pfet33 w=1u l=0.28u nf=2
+  mn49 (en1 runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mn50 (en1 p1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp52 (k51 sb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp53 (slsb en1 k51 vddd) pfet33 w=1u l=0.28u nf=2
+  mn54 (slsb en1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn55 (slsb sb vssd vssd) nfet33 w=0.5u l=0.28u
+  mp56 (sls slsb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn57 (sls slsb vssd vssd) nfet33 w=0.5u l=0.28u
+  mp59 (k58 pd1b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp60 (en2 runb k58 vddd) pfet33 w=1u l=0.28u nf=2
+  mn61 (en2 runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mn62 (en2 pd1b vssd vssd) nfet33 w=0.5u l=0.28u
+  mp64 (k63a pd0b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp65 (k63b pd1 k63a vddd) pfet33 w=1u l=0.28u nf=2
+  mp66 (s2 runb k63b vddd) pfet33 w=1u l=0.28u nf=2
+  mn67 (s2 runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mn68 (s2 pd1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn69 (s2 pd0b vssd vssd) nfet33 w=0.5u l=0.28u
+  mp71 (k70a pd0 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp72 (k70b pd1b k70a vddd) pfet33 w=1u l=0.28u nf=2
+  mp73 (s4 runb k70b vddd) pfet33 w=1u l=0.28u nf=2
+  mn74 (s4 runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mn75 (s4 pd1b vssd vssd) nfet33 w=0.5u l=0.28u
+  mn76 (s4 pd0 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp78 (k77a pd0b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp79 (k77b pd1b k77a vddd) pfet33 w=1u l=0.28u nf=2
+  mp80 (s8 runb k77b vddd) pfet33 w=1u l=0.28u nf=2
+  mn81 (s8 runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mn82 (s8 pd1b vssd vssd) nfet33 w=0.5u l=0.28u
+  mn83 (s8 pd0b vssd vssd) nfet33 w=0.5u l=0.28u
+  mp84 (s8b s8 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn85 (s8b s8 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp86 (en3 s8b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn87 (en3 s8b vssd vssd) nfet33 w=0.5u l=0.28u
+  // output request
+  mp89 (reqb out_en vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp90 (reqb rsb vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn91 (reqb out_en k88 vssd) nfet33 w=0.5u l=0.28u
+  mn92 (k88 rsb vssd vssd) nfet33 w=0.5u l=0.28u
+ends
+
+// VCO input buffers, two stages per side.
+// Stage 1: MIM coupling capacitor and a CMOS inverter self-biased at its trip point by a poly
+// resistor from output to input (through a switch): a1p = !vcop, a1n = !vcon (small swing).
+// Stage 2: inverter, an = !a1p (in phase with vcop), ap = !a1n (in phase with vcon). These two
+// nodes feed the output path and the last stage of the divider clock.
+// Off (en = 0): the feedback switch opens and the stage-1 gates are pulled to opposite rails
+// (gp low, gn high): a1p = 1, a1n = 0, an = 0, ap = 1, no static current.
+// Divider clock: ck = !(ap | enb) (in phase with vcop), ckb = !(an & en). The NOR and the NAND
+// have wide static enable devices, so that with en = 0 the clock is held at ck = 0, ckb = 1
+// whatever the VCO pins do; with en = 1 both act as inverters and stay complementary.
+subckt cp_inbuf (vddd vssd vcop vcon ap an ck ckb en enb)
+  // side p: coupling capacitor, self-biased inverter, feedback resistor and switch
+  xc1 (vcop gp) cap_mim_2f0_m2m3_noshield c_width=7u c_length=7u
+  mp2 (a1p gp vddd vddd) pfet33 w=3.48u l=0.28u nf=2
+  mn3 (a1p gp vssd vssd) nfet33 w=1.2u l=0.28u
+  xr4 (a1p fp vssd) ppolyf_u_1k r_width=1u r_length=38u
+  mn5 (gp en fp vssd) nfet33 w=0.5u l=0.28u
+  mp6 (gp enb fp vddd) pfet33 w=0.5u l=0.28u
+  // side n: coupling capacitor, self-biased inverter, feedback resistor and switch
+  xc7 (vcon gn) cap_mim_2f0_m2m3_noshield c_width=7u c_length=7u
+  mp8 (a1n gn vddd vddd) pfet33 w=3.48u l=0.28u nf=2
+  mn9 (a1n gn vssd vssd) nfet33 w=1.2u l=0.28u
+  xr10 (a1n fn vssd) ppolyf_u_1k r_width=1u r_length=38u
+  mn11 (gn en fn vssd) nfet33 w=0.5u l=0.28u
+  mp12 (gn enb fn vddd) pfet33 w=0.5u l=0.28u
+  // off-state levels: gp -> 0 (a1p = 1), gn -> vddd (a1n = 0)
+  mn13 (gp enb vssd vssd) nfet33 w=1u l=0.28u
+  mp14 (gn en vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  // second stage (full swing)
+  mp15 (an a1p vddd vddd) pfet33 w=3.85u l=0.28u nf=2
+  mn16 (an a1p vssd vssd) nfet33 w=1.4u l=0.28u
+  mp17 (ap a1n vddd vddd) pfet33 w=3.85u l=0.28u nf=2
+  mn18 (ap a1n vssd vssd) nfet33 w=1.4u l=0.28u
+  // divider clock: ck = !(ap | enb), ckb = !(an & en)
+  mp20 (k19 enb vddd vddd) pfet33 w=4.95u l=0.28u nf=2 m=2
+  mp21 (ck ap k19 vddd) pfet33 w=3.861u l=0.28u nf=2
+  mn22 (ck ap vssd vssd) nfet33 w=1.2u l=0.28u
+  mn23 (ck enb vssd vssd) nfet33 w=0.5u l=0.28u
+  mp25 (ckb an vddd vddd) pfet33 w=3.3u l=0.28u nf=2
+  mp26 (ckb en vddd vddd) pfet33 w=0.5u l=0.28u
+  mn27 (ckb an k24 vssd) nfet33 w=1.404u l=0.28u
+  mn28 (k24 en vssd vssd) nfet33 w=3.6u l=0.28u nf=2
+ends
+
+// Dynamic 2/3 divider cell (Vaucher), transmission-gate latches without keepers; used for
+// cells 1..3. Cell 1 is clocked by the VCO-rate clock, cells 2 and 3 directly by the outputs of
+// the previous cell (no local clock buffers, which keeps the end-of-cycle path short).
+//   L1 (transparent ck = 0): x1 = !(q2b & x4)                 (= !q1)
+//   L2 (transparent ck = 1): x2 = !x1 = q2                    loop: G1 - TG1 - INVa - TG2 - INVb
+//   L3 (transparent ck = 0): x3 = !((modin | force) & x2)     modout = !x3
+//   L4 (transparent ck = 1): x4 = !(modout & p)               x4 = 0 swallows one input period
+// force = 1 makes the cell the last one of the chain (range extension).
+// The end-of-cycle gate takes x2 (the latch node, = q2 two inverter delays early): at the highest
+// input frequency there is no time to wait for the output buffer. Outputs: q2b (node of the loop)
+// and q2 = !q2b.
+// Reset (rst = 1, clock stopped at ck = 0): x2 = 0, x4 = 1, so q2 = 0, modout = 0.
+subckt cp_div23d (vddd vssd ck ckb modin force p q2 q2b modout rst rstb)
+  // divide-by-2 loop
+  mp2 (n1 q2b vddd vddd) pfet33 w=1.4u l=0.28u
+  mp3 (n1 x4 vddd vddd) pfet33 w=1.4u l=0.28u
+  mn4 (n1 q2b k1 vssd) nfet33 w=1.2u l=0.28u
+  mn5 (k1 x4 vssd vssd) nfet33 w=1.2u l=0.28u
+  mn6 (x1 ckb n1 vssd) nfet33 w=0.6u l=0.28u
+  mp7 (x1 ck n1 vddd) pfet33 w=1.2u l=0.28u
+  mp8 (y1 x1 vddd vddd) pfet33 w=1.925u l=0.28u
+  mn9 (y1 x1 vssd vssd) nfet33 w=0.7u l=0.28u
+  mn10 (x2 ck y1 vssd) nfet33 w=0.6u l=0.28u
+  mp11 (x2 ckb y1 vddd) pfet33 w=1.2u l=0.28u
+  mp12 (q2b x2 vddd vddd) pfet33 w=2.2u l=0.28u
+  mn13 (q2b x2 vssd vssd) nfet33 w=0.8u l=0.28u
+  // output buffer
+  mp14 (q2 q2b vddd vddd) pfet33 w=1.375u l=0.28u
+  mn15 (q2 q2b vssd vssd) nfet33 w=0.5u l=0.28u
+  // end-of-cycle logic
+  mn17 (n3 x2 k16n vssd) nfet33 w=0.5u l=0.28u
+  mn18 (k16n modin vssd vssd) nfet33 w=0.9u l=0.28u
+  mn19 (k16n force vssd vssd) nfet33 w=0.9u l=0.28u
+  mp20 (n3 x2 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp21 (k16p force vddd vddd) pfet33 w=1.4u l=0.28u
+  mp22 (n3 modin k16p vddd) pfet33 w=1.4u l=0.28u
+  mn23 (x3 ckb n3 vssd) nfet33 w=0.6u l=0.28u
+  mp24 (x3 ck n3 vddd) pfet33 w=1u l=0.28u
+  mp25 (modout x3 vddd vddd) pfet33 w=1.925u l=0.28u
+  mn26 (modout x3 vssd vssd) nfet33 w=0.7u l=0.28u
+  mp28 (n4 modout vddd vddd) pfet33 w=1.4u l=0.28u
+  mp29 (n4 p vddd vddd) pfet33 w=1.4u l=0.28u
+  mn30 (n4 modout k27 vssd) nfet33 w=0.8u l=0.28u
+  mn31 (k27 p vssd vssd) nfet33 w=0.8u l=0.28u
+  mn32 (x4 ck n4 vssd) nfet33 w=0.6u l=0.28u
+  mp33 (x4 ckb n4 vddd) pfet33 w=1u l=0.28u
+  // reset devices on the nodes that float when the clock is stopped low
+  mn34 (x2 rst vssd vssd) nfet33 w=0.5u l=0.28u
+  mp35 (x4 rstb vddd vddd) pfet33 w=0.5u l=0.28u
+ends
+
+// Static 2/3 divider cell (cells 4..7): same logic as cp_div23d, every latch has a clocked
+// feedback inverter, local clock inverters (ckbi = !fin, cki = !ckbi). The end-of-cycle gate takes
+// (modin | force): force = 1 makes this cell the last one of the chain (range extension).
+// Reset: x2 = 0, x4 = 1 (q2 = 0, modout = 0).
+subckt cp_div23s (vddd vssd fin modin force p q2 modout rst rstb cki ckbi)
+  // local clock
+  mp1 (ckbi fin vddd vddd) pfet33 w=1.375u l=0.28u
+  mn2 (ckbi fin vssd vssd) nfet33 w=0.5u l=0.28u
+  mp3 (cki ckbi vddd vddd) pfet33 w=1.375u l=0.28u
+  mn4 (cki ckbi vssd vssd) nfet33 w=0.5u l=0.28u
+  // divide-by-2 loop
+  mp6 (n1 q2b vddd vddd) pfet33 w=0.7u l=0.28u
+  mp7 (n1 x4 vddd vddd) pfet33 w=0.7u l=0.28u
+  mn8 (n1 q2b k5 vssd) nfet33 w=0.6u l=0.28u
+  mn9 (k5 x4 vssd vssd) nfet33 w=0.6u l=0.28u
+  mn10 (x1 ckbi n1 vssd) nfet33 w=0.5u l=0.28u
+  mp11 (x1 cki n1 vddd) pfet33 w=0.75u l=0.28u
+  mp12 (y1 x1 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn13 (y1 x1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp15 (k14p y1 vddd vddd) pfet33 w=0.3u l=0.28u
+  mp16 (x1 ckbi k14p vddd) pfet33 w=0.3u l=0.28u
+  mn17 (x1 cki k14n vssd) nfet33 w=0.3u l=0.28u
+  mn18 (k14n y1 vssd vssd) nfet33 w=0.3u l=0.28u
+  mn19 (x2 cki y1 vssd) nfet33 w=0.5u l=0.28u
+  mp20 (x2 ckbi y1 vddd) pfet33 w=0.75u l=0.28u
+  mp21 (q2b x2 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn22 (q2b x2 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp24 (k23p q2b vddd vddd) pfet33 w=0.3u l=0.28u
+  mp25 (x2 cki k23p vddd) pfet33 w=0.3u l=0.28u
+  mn26 (x2 ckbi k23n vssd) nfet33 w=0.3u l=0.28u
+  mn27 (k23n q2b vssd vssd) nfet33 w=0.3u l=0.28u
+  mp28 (q2 q2b vddd vddd) pfet33 w=1.375u l=0.28u
+  mn29 (q2 q2b vssd vssd) nfet33 w=0.5u l=0.28u
+  // end-of-cycle logic: x3 = !((modin | force) & q2)
+  mn31 (n3 q2 k30n vssd) nfet33 w=0.6u l=0.28u
+  mn32 (k30n modin vssd vssd) nfet33 w=0.6u l=0.28u
+  mn33 (k30n force vssd vssd) nfet33 w=0.6u l=0.28u
+  mp34 (n3 q2 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp35 (k30p force vddd vddd) pfet33 w=0.7u l=0.28u
+  mp36 (n3 modin k30p vddd) pfet33 w=0.7u l=0.28u
+  mn37 (x3 ckbi n3 vssd) nfet33 w=0.5u l=0.28u
+  mp38 (x3 cki n3 vddd) pfet33 w=0.75u l=0.28u
+  mp39 (modout x3 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn40 (modout x3 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp42 (k41p modout vddd vddd) pfet33 w=0.3u l=0.28u
+  mp43 (x3 ckbi k41p vddd) pfet33 w=0.3u l=0.28u
+  mn44 (x3 cki k41n vssd) nfet33 w=0.3u l=0.28u
+  mn45 (k41n modout vssd vssd) nfet33 w=0.3u l=0.28u
+  mp47 (n4 modout vddd vddd) pfet33 w=0.7u l=0.28u
+  mp48 (n4 p vddd vddd) pfet33 w=0.7u l=0.28u
+  mn49 (n4 modout k46 vssd) nfet33 w=0.6u l=0.28u
+  mn50 (k46 p vssd vssd) nfet33 w=0.6u l=0.28u
+  mn51 (x4 cki n4 vssd) nfet33 w=0.5u l=0.28u
+  mp52 (x4 ckbi n4 vddd) pfet33 w=0.75u l=0.28u
+  mp53 (q4 x4 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn54 (q4 x4 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp56 (k55p q4 vddd vddd) pfet33 w=0.3u l=0.28u
+  mp57 (x4 cki k55p vddd) pfet33 w=0.3u l=0.28u
+  mn58 (x4 ckbi k55n vssd) nfet33 w=0.3u l=0.28u
+  mn59 (k55n q4 vssd vssd) nfet33 w=0.3u l=0.28u
+  // reset devices
+  mn60 (x2 rst vssd vssd) nfet33 w=0.5u l=0.28u
+  mp61 (x4 rstb vddd vddd) pfet33 w=0.5u l=0.28u
+ends
+
+// Feedback divider /N, N = n7..n0 (8..255; the specification uses 10..255).
+// Seven 2/3 cells; with all cells in the chain N = 128 + n6..n0. Range extension: cell j
+// becomes the last cell (its modin is forced high) when all bits above n[j] are zero.
+// Cells 1..3 are dynamic and fast, cells 4..7 static.
+// Output: the end-of-cycle pulse of cell 3 (m2, 4 VCO periods wide for every N), retimed by a
+// dynamic latch that is transparent while f1, the output of cell 1, is low. m2 changes after a
+// rising edge of f1 (through cells 2 and 3) and must arrive before the next rising edge of f1,
+// two VCO periods later; when it arrives during the high phase of f1, as it does except at the
+// slowest corner above the specified range, the ckfb edge is launched by the falling edge of f1,
+// which is one latch and one inverter away from the VCO-rate clock.
+subckt cp_fbdiv (vddd vssd ck ckb n7 n6 n5 n4 n3 n2 n1 n0 ckfb mon rst rstb)
+  // range extension: fz6 = !n7, fz5 = !(n7|n6), fz4 = !(n7|n6|n5), fz3 = !(n7|n6|n5|n4)
+  mp1 (fz6 n7 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn2 (fz6 n7 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp4 (k3 n7 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp5 (fz5 n6 k3 vddd) pfet33 w=1u l=0.28u nf=2
+  mn6 (fz5 n6 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn7 (fz5 n7 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp8 (fz5b fz5 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn9 (fz5b fz5 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp11 (k10 fz5b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp12 (fz4 n5 k10 vddd) pfet33 w=1u l=0.28u nf=2
+  mn13 (fz4 n5 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn14 (fz4 fz5b vssd vssd) nfet33 w=0.5u l=0.28u
+  mp15 (fz4b fz4 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn16 (fz4b fz4 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp18 (k17 fz4b vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp19 (fz3 n4 k17 vddd) pfet33 w=1u l=0.28u nf=2
+  mn20 (fz3 n4 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn21 (fz3 fz4b vssd vssd) nfet33 w=0.5u l=0.28u
+  // 2/3 cells
+  xc1 (vddd vssd ck ckb m1 vssd n0 f1 f1b m0 rst rstb) cp_div23d
+  // cell 2 clock pair: f1 and f1x = !f1 (keeps the load off the loop node f1b of cell 1)
+  mp22 (f1x f1 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn23 (f1x f1 vssd vssd) nfet33 w=0.5u l=0.28u
+  xc2 (vddd vssd f1 f1x m2 vssd n1 f2 f2b m1 rst rstb) cp_div23d
+  // cell 3 clock pair: f2 and the loop node f2b of cell 2 (early complement)
+  xc3 (vddd vssd f2 f2b m3 fz3 n2 f3 f3b m2 rst rstb) cp_div23d
+  xc4 (vddd vssd f3 m4 fz4 n3 f4 m3 rst rstb cki4 ckbi4) cp_div23s
+  xc5 (vddd vssd f4 m5 fz5 n4 f5 m4 rst rstb cki5 ckbi5) cp_div23s
+  xc6 (vddd vssd f5 m6 fz6 n5 f6 m5 rst rstb cki6 ckbi6) cp_div23s
+  xc7 (vddd vssd f6 vssd vddd n6 f7 m6 rst rstb cki7 ckbi7) cp_div23s
+  // retiming latch (dynamic): transparent while the output of cell 1 is low
+  mp24 (m2b m2 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn25 (m2b m2 vssd vssd) nfet33 w=0.6u l=0.28u
+  mn26 (xr f1x m2b vssd) nfet33 w=0.75u l=0.28u
+  mp27 (xr f1 m2b vddd) pfet33 w=0.75u l=0.28u
+  // output buffers: ckfb (20 fF) and monitor (50 fF)
+  mp28 (o1 xr vddd vddd) pfet33 w=2.2u l=0.28u
+  mn29 (o1 xr vssd vssd) nfet33 w=0.8u l=0.28u
+  mp30 (o2 o1 vddd vddd) pfet33 w=6.875u l=0.28u nf=2
+  mn31 (o2 o1 vssd vssd) nfet33 w=2.5u l=0.28u nf=2
+  mp32 (ckfb o2 vddd vddd) pfet33 w=5.5u l=0.28u nf=2 m=2
+  mn33 (ckfb o2 vssd vssd) nfet33 w=4u l=0.28u nf=2
+  mp34 (mon o2 vddd vddd) pfet33 w=5.5u l=0.28u nf=2 m=2
+  mn35 (mon o2 vssd vssd) nfet33 w=4u l=0.28u nf=2
+ends
+
+// Reference divider /R, R = r1r0 + 1.
+// The reference clock is gated by run through a latch that opens while FREF is low, so that
+// ckref starts with a complete pulse (run = 0 stops it at once).
+// R = 1: ckref = gated FREF. R = 2..4: two flip-flops a, b clocked by the gated FREF:
+//   a' = !((a & !(r1 & r0)) | b),  b' = a & r1,  ckref = a
+//   R = 2: a toggles; R = 3: (a,b) = 00, 10, 01; R = 4: 00, 10, 11, 01 (Johnson).
+// Flip-flops are cleared while run = 0; ckref = 0 when off.
+subckt cp_refdiv (vddd vssd fref run runb r1 r0 ckref mon)
+  // enable latch (transparent while fref = 0, cleared by run = 0): the first ckref pulse is complete
+  // fb = !(fref & run): with run = 0 no internal node follows FREF
+  mp2 (fb fref vddd vddd) pfet33 w=0.7u l=0.28u
+  mp3 (fb run vddd vddd) pfet33 w=0.7u l=0.28u
+  mn4 (fb fref k1 vssd) nfet33 w=0.6u l=0.28u
+  mn5 (k1 run vssd vssd) nfet33 w=0.6u l=0.28u
+  mn6 (xg fb run vssd) nfet33 w=0.5u l=0.28u
+  mp7 (xg fref run vddd) pfet33 w=0.75u l=0.28u
+  mp8 (yg xg vddd vddd) pfet33 w=1.375u l=0.28u
+  mn9 (yg xg vssd vssd) nfet33 w=0.5u l=0.28u
+  mp11 (k10p yg vddd vddd) pfet33 w=0.3u l=0.28u
+  mp12 (xg fb k10p vddd) pfet33 w=0.3u l=0.28u
+  mn13 (xg fref k10n vssd) nfet33 w=0.3u l=0.28u
+  mn14 (k10n yg vssd vssd) nfet33 w=0.3u l=0.28u
+  mn15 (xg runb vssd vssd) nfet33 w=0.5u l=0.28u
+  mp16 (rung yg vddd vddd) pfet33 w=1.375u l=0.28u
+  mn17 (rung yg vssd vssd) nfet33 w=0.5u l=0.28u
+  // gated reference clock: cb = !(fref & rung & run), c = !cb
+  mp19 (cb fref vddd vddd) pfet33 w=0.7u l=0.28u
+  mp20 (cb rung vddd vddd) pfet33 w=0.7u l=0.28u
+  mp21 (cb run vddd vddd) pfet33 w=0.7u l=0.28u
+  mn22 (cb fref k18a vssd) nfet33 w=0.9u l=0.28u
+  mn23 (k18a rung k18b vssd) nfet33 w=0.9u l=0.28u
+  mn24 (k18b run vssd vssd) nfet33 w=0.9u l=0.28u
+  mp25 (c cb vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mn26 (c cb vssd vssd) nfet33 w=1u l=0.28u nf=2
+  // next-state logic
+  mp28 (nr4 r1 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp29 (nr4 r0 vddd vddd) pfet33 w=0.7u l=0.28u
+  mn30 (nr4 r1 k27 vssd) nfet33 w=0.6u l=0.28u
+  mn31 (k27 r0 vssd vssd) nfet33 w=0.6u l=0.28u
+  mn33 (da qa k32a vssd) nfet33 w=0.6u l=0.28u
+  mn34 (k32a nr4 vssd vssd) nfet33 w=0.6u l=0.28u
+  mn35 (da qb vssd vssd) nfet33 w=0.6u l=0.28u
+  mp36 (k32m qb vddd vddd) pfet33 w=0.7u l=0.28u
+  mp37 (da qa k32m vddd) pfet33 w=0.7u l=0.28u
+  mp38 (da nr4 k32m vddd) pfet33 w=0.7u l=0.28u
+  mp40 (dbb qa vddd vddd) pfet33 w=0.7u l=0.28u
+  mp41 (dbb r1 vddd vddd) pfet33 w=0.7u l=0.28u
+  mn42 (dbb qa k39 vssd) nfet33 w=0.6u l=0.28u
+  mn43 (k39 r1 vssd vssd) nfet33 w=0.6u l=0.28u
+  mp44 (db dbb vddd vddd) pfet33 w=1.375u l=0.28u
+  mn45 (db dbb vssd vssd) nfet33 w=0.5u l=0.28u
+  // flip-flops
+  mn47 (xm46 cb da vssd) nfet33 w=0.5u l=0.28u
+  mp48 (xm46 c da vddd) pfet33 w=0.75u l=0.28u
+  mp49 (ym46 xm46 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn50 (ym46 xm46 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp52 (k51p ym46 vddd vddd) pfet33 w=0.3u l=0.28u
+  mp53 (xm46 cb k51p vddd) pfet33 w=0.3u l=0.28u
+  mn54 (xm46 c k51n vssd) nfet33 w=0.3u l=0.28u
+  mn55 (k51n ym46 vssd vssd) nfet33 w=0.3u l=0.28u
+  mn56 (xs46 c ym46 vssd) nfet33 w=0.5u l=0.28u
+  mp57 (xs46 cb ym46 vddd) pfet33 w=0.75u l=0.28u
+  mp58 (qa xs46 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn59 (qa xs46 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp61 (k60p qa vddd vddd) pfet33 w=0.3u l=0.28u
+  mp62 (xs46 c k60p vddd) pfet33 w=0.3u l=0.28u
+  mn63 (xs46 cb k60n vssd) nfet33 w=0.3u l=0.28u
+  mn64 (k60n qa vssd vssd) nfet33 w=0.3u l=0.28u
+  mp65 (xs46 run vddd vddd) pfet33 w=0.5u l=0.28u
+  mn67 (xm66 cb db vssd) nfet33 w=0.5u l=0.28u
+  mp68 (xm66 c db vddd) pfet33 w=0.75u l=0.28u
+  mp69 (ym66 xm66 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn70 (ym66 xm66 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp72 (k71p ym66 vddd vddd) pfet33 w=0.3u l=0.28u
+  mp73 (xm66 cb k71p vddd) pfet33 w=0.3u l=0.28u
+  mn74 (xm66 c k71n vssd) nfet33 w=0.3u l=0.28u
+  mn75 (k71n ym66 vssd vssd) nfet33 w=0.3u l=0.28u
+  mn76 (xs66 c ym66 vssd) nfet33 w=0.5u l=0.28u
+  mp77 (xs66 cb ym66 vddd) pfet33 w=0.75u l=0.28u
+  mp78 (qb xs66 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn79 (qb xs66 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp81 (k80p qb vddd vddd) pfet33 w=0.3u l=0.28u
+  mp82 (xs66 c k80p vddd) pfet33 w=0.3u l=0.28u
+  mn83 (xs66 cb k80n vssd) nfet33 w=0.3u l=0.28u
+  mn84 (k80n qb vssd vssd) nfet33 w=0.3u l=0.28u
+  mp85 (xs66 run vddd vddd) pfet33 w=0.5u l=0.28u
+  // output select: R = 1 -> c, else qa
+  mp87 (k86 r0 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp88 (req1 r1 k86 vddd) pfet33 w=0.7u l=0.28u
+  mn89 (req1 r1 vssd vssd) nfet33 w=0.6u l=0.28u
+  mn90 (req1 r0 vssd vssd) nfet33 w=0.6u l=0.28u
+  mp91 (rne1 req1 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn92 (rne1 req1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn94 (o0b c k93a vssd) nfet33 w=0.6u l=0.28u
+  mn95 (k93a req1 vssd vssd) nfet33 w=0.6u l=0.28u
+  mn96 (o0b qa k93b vssd) nfet33 w=0.6u l=0.28u
+  mn97 (k93b rne1 vssd vssd) nfet33 w=0.6u l=0.28u
+  mp98 (k93m qa vddd vddd) pfet33 w=0.7u l=0.28u
+  mp99 (k93m rne1 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp100 (o0b c k93m vddd) pfet33 w=0.7u l=0.28u
+  mp101 (o0b req1 k93m vddd) pfet33 w=0.7u l=0.28u
+  // output buffers: ckref (20 fF) and monitor (50 fF)
+  mp102 (o1 o0b vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mn103 (o1 o0b vssd vssd) nfet33 w=1u l=0.28u nf=2
+  mp104 (o2 o1 vddd vddd) pfet33 w=6.875u l=0.28u nf=2
+  mn105 (o2 o1 vssd vssd) nfet33 w=2.5u l=0.28u nf=2
+  mp106 (ckref o2 vddd vddd) pfet33 w=5.5u l=0.28u nf=2 m=2
+  mn107 (ckref o2 vssd vssd) nfet33 w=4u l=0.28u nf=2
+  mp108 (mon o2 vddd vddd) pfet33 w=5.5u l=0.28u nf=2 m=2
+  mn109 (mon o2 vssd vssd) nfet33 w=4u l=0.28u nf=2
+ends
+
+// Output divider: three dynamic toggle stages in ripple (/2, /4, /8), each
+// loop = NAND(enable) - TG - INV - TG - INV. A stage whose enable is 0 holds o = 1.
+// Stage 1 toggles on the rising edge of ck, stages 2 and 3 on the falling edge of the
+// previous stage (their clock is the complement, so that it idles low and the first
+// latch of an idle stage stays driven).
+// Low-speed source select: ls = o1&s2 | o2&s4 | o3&s8 | fref&sb as NAND2 x 4, NAND2 x 2, NOR2
+// (output lsb = !ls).
+// Phase splitter: lsn = lsb through two inverters, lsp = !lsb through an always-on pass gate
+// (delay matched to the first inverter) and one inverter, plus a weak cross-coupled pair.
+// Idle: lsp = 0, lsn = 1.
+subckt cp_postdiv (vddd vssd ck ckb fref en1 en2 en3 s2 s4 s8 sb lsp lsn)
+  // toggle stages
+  mp2 (n1 o1 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp3 (n1 en1 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn4 (n1 o1 k1 vssd) nfet33 w=0.8u l=0.28u
+  mn5 (k1 en1 vssd vssd) nfet33 w=0.8u l=0.28u
+  mn6 (x1a ckb n1 vssd) nfet33 w=0.5u l=0.28u
+  mp7 (x1a ck n1 vddd) pfet33 w=0.75u l=0.28u
+  mp8 (y1 x1a vddd vddd) pfet33 w=1.375u l=0.28u
+  mn9 (y1 x1a vssd vssd) nfet33 w=0.5u l=0.28u
+  mn10 (x1b ck y1 vssd) nfet33 w=0.5u l=0.28u
+  mp11 (x1b ckb y1 vddd) pfet33 w=0.75u l=0.28u
+  mp12 (o1 x1b vddd vddd) pfet33 w=1.2u l=0.28u
+  mn13 (o1 x1b vssd vssd) nfet33 w=0.6u l=0.28u
+  mp14 (o1b o1 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn15 (o1b o1 vssd vssd) nfet33 w=0.6u l=0.28u
+  mp16 (enb1 en1 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn17 (enb1 en1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn18 (x1b enb1 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp20 (n2 o2 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp21 (n2 en2 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn22 (n2 o2 k19 vssd) nfet33 w=0.8u l=0.28u
+  mn23 (k19 en2 vssd vssd) nfet33 w=0.8u l=0.28u
+  mn24 (x2a o1 n2 vssd) nfet33 w=0.5u l=0.28u
+  mp25 (x2a o1b n2 vddd) pfet33 w=0.75u l=0.28u
+  mp26 (y2 x2a vddd vddd) pfet33 w=1.375u l=0.28u
+  mn27 (y2 x2a vssd vssd) nfet33 w=0.5u l=0.28u
+  mn28 (x2b o1b y2 vssd) nfet33 w=0.5u l=0.28u
+  mp29 (x2b o1 y2 vddd) pfet33 w=0.75u l=0.28u
+  mp30 (o2 x2b vddd vddd) pfet33 w=1.2u l=0.28u
+  mn31 (o2 x2b vssd vssd) nfet33 w=0.6u l=0.28u
+  mp32 (o2b o2 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn33 (o2b o2 vssd vssd) nfet33 w=0.6u l=0.28u
+  mp34 (enb2 en2 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn35 (enb2 en2 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn36 (x2b enb2 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp38 (n3 o3 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mp39 (n3 en3 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn40 (n3 o3 k37 vssd) nfet33 w=0.8u l=0.28u
+  mn41 (k37 en3 vssd vssd) nfet33 w=0.8u l=0.28u
+  mn42 (x3a o2 n3 vssd) nfet33 w=0.5u l=0.28u
+  mp43 (x3a o2b n3 vddd) pfet33 w=0.75u l=0.28u
+  mp44 (y3 x3a vddd vddd) pfet33 w=1.375u l=0.28u
+  mn45 (y3 x3a vssd vssd) nfet33 w=0.5u l=0.28u
+  mn46 (x3b o2b y3 vssd) nfet33 w=0.5u l=0.28u
+  mp47 (x3b o2 y3 vddd) pfet33 w=0.75u l=0.28u
+  mp48 (o3 x3b vddd vddd) pfet33 w=1.2u l=0.28u
+  mn49 (o3 x3b vssd vssd) nfet33 w=0.6u l=0.28u
+  mp50 (o3b o3 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn51 (o3b o3 vssd vssd) nfet33 w=0.6u l=0.28u
+  mp52 (enb3 en3 vddd vddd) pfet33 w=1u l=0.28u nf=2
+  mn53 (enb3 en3 vssd vssd) nfet33 w=0.5u l=0.28u
+  mn54 (x3b enb3 vssd vssd) nfet33 w=0.5u l=0.28u
+  // source select: one NAND per source with the select input next to the output, so that an
+  // unselected source (the other divider outputs, FREF) cannot disturb the selected clock
+  mp56 (m2 s2 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp57 (m2 o1 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn58 (m2 s2 k55 vssd) nfet33 w=1.2u l=0.28u
+  mn59 (k55 o1 vssd vssd) nfet33 w=1.2u l=0.28u
+  mp61 (m4 s4 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp62 (m4 o2 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn63 (m4 s4 k60 vssd) nfet33 w=1.2u l=0.28u
+  mn64 (k60 o2 vssd vssd) nfet33 w=1.2u l=0.28u
+  mp66 (m8 s8 vddd vddd) pfet33 w=0.7u l=0.28u
+  mp67 (m8 o3 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn68 (m8 s8 k65 vssd) nfet33 w=1.2u l=0.28u
+  mn69 (k65 o3 vssd vssd) nfet33 w=1.2u l=0.28u
+  mp71 (mb sb vddd vddd) pfet33 w=0.7u l=0.28u
+  mp72 (mb fref vddd vddd) pfet33 w=1.65u l=0.28u
+  mn73 (mb sb k70 vssd) nfet33 w=1.2u l=0.28u
+  mn74 (k70 fref vssd vssd) nfet33 w=1.2u l=0.28u
+  mp76 (u m2 vddd vddd) pfet33 w=1.65u l=0.28u
+  mp77 (u m4 vddd vddd) pfet33 w=1.65u l=0.28u
+  mn78 (u m2 k75 vssd) nfet33 w=1.2u l=0.28u
+  mn79 (k75 m4 vssd vssd) nfet33 w=1.2u l=0.28u
+  mp81 (v m8 vddd vddd) pfet33 w=1.65u l=0.28u
+  mp82 (v mb vddd vddd) pfet33 w=1.65u l=0.28u
+  mn83 (v m8 k80 vssd) nfet33 w=1.2u l=0.28u
+  mn84 (k80 mb vssd vssd) nfet33 w=1.2u l=0.28u
+  mp86 (k85 v vddd vddd) pfet33 w=3.3u l=0.28u nf=2
+  mp87 (lsb u k85 vddd) pfet33 w=3.3u l=0.28u nf=2
+  mn88 (lsb u vssd vssd) nfet33 w=0.6u l=0.28u
+  mn89 (lsb v vssd vssd) nfet33 w=0.6u l=0.28u
+  // phase splitter from lsb = !ls: complement = two inverters, true = pass gate + inverter
+  mp90 (lsi lsb vddd vddd) pfet33 w=1.65u l=0.28u
+  mn91 (lsi lsb vssd vssd) nfet33 w=0.6u l=0.28u
+  mp92 (lsn lsi vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mn93 (lsn lsi vssd vssd) nfet33 w=1u l=0.28u nf=2
+  mn94 (lsd vddd lsb vssd) nfet33 w=0.5u l=0.28u
+  mp95 (lsd vssd lsb vddd) pfet33 w=0.5u l=0.28u
+  mp96 (lsp lsd vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mn97 (lsp lsd vssd vssd) nfet33 w=1u l=0.28u nf=2
+  // weak cross-coupled pair
+  mp98 (lsn lsp vddd vddd) pfet33 w=0.825u l=0.28u
+  mn99 (lsn lsp vssd vssd) nfet33 w=0.3u l=0.28u
+  mp100 (lsp lsn vddd vddd) pfet33 w=0.825u l=0.28u
+  mn101 (lsp lsn vssd vssd) nfet33 w=0.3u l=0.28u
+ends
+
+// Output path. Per polarity x (p uses an and lsp, n uses ap and lsn; an is in phase with vcop),
+// NAND gates only:
+//   x1 = !(a & s1), x2 = !(ls & sls)   source select (the select inputs are static)
+//   bx = !(x1 & x2)                    = (a & s1) | (ls & sls)
+//   dx = !(bx & enx)                   glitch-free gate
+//   foutx = !dx                        driver for 50 fF
+// So foutp is in phase with vcop and equals FREF in bypass.
+// Nothing selected (s1 = sls = 0): x1 = x2 = 1, bx = 0, dx = 1, fout = 0.
+// Enable synchroniser: static latches clocked by the complementary pair bp / bn:
+//   reqb -> L0 (transparent bp = 0) -> La (bp = 1) -> Lb (bp = 0) -> enp
+//   Lb -> Lc (bp = 1, bn = 0) -> enn
+// enp changes only while bp is low and enn only while bn is low, so the first and the last
+// output pulse are complete. With no source selected bp = bn = 0 and every latch conducts
+// through its PMOS; the chain then holds the idle values (La is cleared by rs).
+// Each latch = transmission gate, inverter, clocked feedback inverter.
+// The latches load bp and bn equally.
+subckt cp_outpath (vddd vssd ap an lsp lsn s1 sls reqb rs foutp foutn)
+  // polarity p: source select
+  mp2 (x1p an vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mp3 (x1p s1 vddd vddd) pfet33 w=0.5u l=0.28u
+  mn4 (x1p an k1 vssd) nfet33 w=1.17u l=0.28u nf=2
+  mn5 (k1 s1 vssd vssd) nfet33 w=3u l=0.28u nf=2
+  mp7 (x2p lsp vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mp8 (x2p sls vddd vddd) pfet33 w=0.5u l=0.28u
+  mn9 (x2p lsp k6 vssd) nfet33 w=1.17u l=0.28u nf=2
+  mn10 (k6 sls vssd vssd) nfet33 w=3u l=0.28u nf=2
+  mp12 (bp x1p vddd vddd) pfet33 w=6.05u l=0.28u nf=2
+  mp13 (bp x2p vddd vddd) pfet33 w=6.05u l=0.28u nf=2
+  mn14 (bp x1p k11 vssd) nfet33 w=2.794u l=0.28u nf=2
+  mn15 (k11 x2p vssd vssd) nfet33 w=4.4u l=0.28u nf=2
+  // polarity p: gate and driver
+  mp17 (dp bp vddd vddd) pfet33 w=7.562u l=0.28u nf=2 m=2
+  mp18 (dp enp vddd vddd) pfet33 w=0.5u l=0.28u
+  mn19 (dp bp k16 vssd) nfet33 w=3.217u l=0.28u nf=2 m=2
+  mn20 (k16 enp vssd vssd) nfet33 w=5.5u l=0.28u nf=2 m=3
+  mp21 (foutp dp vddd vddd) pfet33 w=8.25u l=0.28u nf=2 m=4
+  mn22 (foutp dp vssd vssd) nfet33 w=6u l=0.28u nf=2 m=2
+  // polarity n: source select
+  mp24 (x1n ap vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mp25 (x1n s1 vddd vddd) pfet33 w=0.5u l=0.28u
+  mn26 (x1n ap k23 vssd) nfet33 w=1.17u l=0.28u nf=2
+  mn27 (k23 s1 vssd vssd) nfet33 w=3u l=0.28u nf=2
+  mp29 (x2n lsn vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mp30 (x2n sls vddd vddd) pfet33 w=0.5u l=0.28u
+  mn31 (x2n lsn k28 vssd) nfet33 w=1.17u l=0.28u nf=2
+  mn32 (k28 sls vssd vssd) nfet33 w=3u l=0.28u nf=2
+  mp34 (bn x1n vddd vddd) pfet33 w=6.05u l=0.28u nf=2
+  mp35 (bn x2n vddd vddd) pfet33 w=6.05u l=0.28u nf=2
+  mn36 (bn x1n k33 vssd) nfet33 w=2.794u l=0.28u nf=2
+  mn37 (k33 x2n vssd vssd) nfet33 w=4.4u l=0.28u nf=2
+  // polarity n: gate and driver
+  mp39 (dn bn vddd vddd) pfet33 w=7.562u l=0.28u nf=2 m=2
+  mp40 (dn enn vddd vddd) pfet33 w=0.5u l=0.28u
+  mn41 (dn bn k38 vssd) nfet33 w=3.217u l=0.28u nf=2 m=2
+  mn42 (k38 enn vssd vssd) nfet33 w=5.5u l=0.28u nf=2 m=3
+  mp43 (foutn dn vddd vddd) pfet33 w=8.25u l=0.28u nf=2 m=4
+  mn44 (foutn dn vssd vssd) nfet33 w=6u l=0.28u nf=2 m=2
+  // L0: transparent while bp = 0
+  mn45 (x0 bn reqb vssd) nfet33 w=0.5u l=0.28u
+  mp46 (x0 bp reqb vddd) pfet33 w=0.75u l=0.28u
+  mp47 (y0 x0 vddd vddd) pfet33 w=1.375u l=0.28u
+  mn48 (y0 x0 vssd vssd) nfet33 w=0.5u l=0.28u
+  mp50 (k49p y0 vddd vddd) pfet33 w=0.3u l=0.28u
+  mp51 (x0 bn k49p vddd) pfet33 w=0.3u l=0.28u
+  mn52 (x0 bp k49n vssd) nfet33 w=0.3u l=0.28u
+  mn53 (k49n y0 vssd vssd) nfet33 w=0.3u l=0.28u
+  // La: transparent while bp = 1; cleared to ya = 1
+  mn54 (xa bp y0 vssd) nfet33 w=0.5u l=0.28u
+  mp55 (xa bn y0 vddd) pfet33 w=0.75u l=0.28u
+  mp56 (ya xa vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mn57 (ya xa vssd vssd) nfet33 w=1u l=0.28u nf=2
+  mp59 (k58p ya vddd vddd) pfet33 w=0.3u l=0.28u
+  mp60 (xa bp k58p vddd) pfet33 w=0.3u l=0.28u
+  mn61 (xa bn k58n vssd) nfet33 w=0.3u l=0.28u
+  mn62 (k58n ya vssd vssd) nfet33 w=0.3u l=0.28u
+  mn63 (xa rs vssd vssd) nfet33 w=0.5u l=0.28u
+  // Lb: transparent while bp = 0; enp = !xb
+  mn64 (xb bn ya vssd) nfet33 w=1u l=0.28u
+  mp65 (xb bp ya vddd) pfet33 w=1.5u l=0.28u
+  mp66 (enp xb vddd vddd) pfet33 w=6.05u l=0.28u nf=2
+  mn67 (enp xb vssd vssd) nfet33 w=2.2u l=0.28u
+  mp69 (k68p enp vddd vddd) pfet33 w=0.3u l=0.28u
+  mp70 (xb bn k68p vddd) pfet33 w=0.3u l=0.28u
+  mn71 (xb bp k68n vssd) nfet33 w=0.3u l=0.28u
+  mn72 (k68n enp vssd vssd) nfet33 w=0.3u l=0.28u
+  mp73 (enpb enp vddd vddd) pfet33 w=2.75u l=0.28u nf=2
+  mn74 (enpb enp vssd vssd) nfet33 w=1u l=0.28u nf=2
+  // Lc: transparent while bp = 1; enn = !xc
+  mn75 (xc bp enpb vssd) nfet33 w=1u l=0.28u
+  mp76 (xc bn enpb vddd) pfet33 w=1.5u l=0.28u
+  mp77 (enn xc vddd vddd) pfet33 w=6.05u l=0.28u nf=2
+  mn78 (enn xc vssd vssd) nfet33 w=2.2u l=0.28u
+  mp80 (k79p enn vddd vddd) pfet33 w=0.3u l=0.28u
+  mp81 (xc bp k79p vddd) pfet33 w=0.3u l=0.28u
+  mn82 (xc bn k79n vssd) nfet33 w=0.3u l=0.28u
+  mn83 (k79n enn vssd vssd) nfet33 w=0.3u l=0.28u
+ends
+
+// PLL clock path, top level. Everything runs from vddd / vssd; vdda / vssa are not used.
+subckt clock_path (vdda vssa vddd vssd fref vcop vcon ckref ckfb pfd_ref_o pfd_fb_o foutp foutn rst_n pll_en pll_byp out_en ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 refdiv1 refdiv0 postdiv1 postdiv0)
+  xctl (vddd vssd rst_n pll_en pll_byp out_en postdiv1 postdiv0 run runb s1 sls reqb rs en1 en2 en3 s2 s4 s8 sb) cp_ctrl
+  xin (vddd vssd vcop vcon ap an ck ckb run runb) cp_inbuf
+  xfb (vddd vssd ck ckb ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 ckfb pfd_fb_o runb run) cp_fbdiv
+  xrd (vddd vssd fref run runb refdiv1 refdiv0 ckref pfd_ref_o) cp_refdiv
+  xpd (vddd vssd ck ckb fref en1 en2 en3 s2 s4 s8 sb lsp lsn) cp_postdiv
+  xout (vddd vssd ap an lsp lsn s1 sls reqb rs foutp foutn) cp_outpath
+ends

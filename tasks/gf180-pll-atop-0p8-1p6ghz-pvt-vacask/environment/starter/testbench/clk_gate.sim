@@ -1,0 +1,62 @@
+clock gating
+include "gf180_vacask_common.lib"
+include "design.lib"
+include "mos_tt.lib"
+include "res_tt.lib"
+include "mimcap_tt.lib"
+include "moscap_tt.lib"
+include "pll_kit.lib"
+include "pll_inductors.lib"
+include "dut.sim"
+model v vsource
+model i isource
+vdda (vdda 0) v dc=3.3
+vddd (vddd 0) v dc=3.3
+vrst_n (rst_n_s 0) v type="pulse" val0=0 val1=3.3 delay=1n rise=100p
+rrst_n (rst_n_s rst_n) gf180_default_mod_r r=1k
+vpll_en (pll_en_s 0) v dc=3.3
+rpll_en (pll_en_s pll_en) gf180_default_mod_r r=1k
+vpll_byp (pll_byp_s 0) v dc=0
+rpll_byp (pll_byp_s pll_byp) gf180_default_mod_r r=1k
+vout_en (out_en_s 0) v type="pwl" wave=[0, 0, 2.95e-08, 0, 2.955e-08, 3.3, 3.34375e-08, 3.3, 3.34875e-08, 0, 3.95781e-08, 0, 3.96281e-08, 3.3, 4.35937e-08, 3.3, 4.36437e-08, 0, 4.96562e-08, 0, 4.97062e-08, 3.3, 5.375e-08, 3.3, 5.38e-08, 0, 5.97344e-08, 0, 5.97844e-08, 3.3, 6.39063e-08, 3.3, 6.39563e-08, 0, 6.98125e-08, 0, 6.98625e-08, 3.3, 7.40625e-08, 3.3, 7.41125e-08, 0, 7.98906e-08, 0, 7.99406e-08, 3.3, 8.42188e-08, 3.3, 8.42688e-08, 0, 8.99688e-08, 0, 9.00188e-08, 3.3, 9.4375e-08, 3.3, 9.4425e-08, 0, 1.00047e-07, 0, 1.00097e-07, 3.3, 1.04531e-07, 3.3, 1.04581e-07, 0]
+rout_en (out_en_s out_en) gf180_default_mod_r r=1k
+vsp (vcop 0) v type="sine" sinedc=1.1 ampl=0.2 freq=1600000000.0
+vsn (vcon 0) v type="sine" sinedc=1.1 ampl=-0.2 freq=1600000000.0
+vfref (fref_s 0) v type="pulse" val0=0 val1=3.3 delay=0.3n rise=100p fall=100p width=3.025e-09 period=6.25e-09
+rfref (fref_s fref) gf180_default_mod_r r=50
+vndiv0 (ndiv0_s 0) v dc=0
+rndiv0 (ndiv0_s ndiv0) gf180_default_mod_r r=1k
+vndiv1 (ndiv1_s 0) v dc=3.3
+rndiv1 (ndiv1_s ndiv1) gf180_default_mod_r r=1k
+vndiv2 (ndiv2_s 0) v dc=0
+rndiv2 (ndiv2_s ndiv2) gf180_default_mod_r r=1k
+vndiv3 (ndiv3_s 0) v dc=3.3
+rndiv3 (ndiv3_s ndiv3) gf180_default_mod_r r=1k
+vndiv4 (ndiv4_s 0) v dc=0
+rndiv4 (ndiv4_s ndiv4) gf180_default_mod_r r=1k
+vndiv5 (ndiv5_s 0) v dc=0
+rndiv5 (ndiv5_s ndiv5) gf180_default_mod_r r=1k
+vndiv6 (ndiv6_s 0) v dc=0
+rndiv6 (ndiv6_s ndiv6) gf180_default_mod_r r=1k
+vndiv7 (ndiv7_s 0) v dc=0
+rndiv7 (ndiv7_s ndiv7) gf180_default_mod_r r=1k
+vrefdiv0 (refdiv0_s 0) v dc=0
+rrefdiv0 (refdiv0_s refdiv0) gf180_default_mod_r r=1k
+vrefdiv1 (refdiv1_s 0) v dc=0
+rrefdiv1 (refdiv1_s refdiv1) gf180_default_mod_r r=1k
+vpostdiv0 (postdiv0_s 0) v dc=0
+rpostdiv0 (postdiv0_s postdiv0) gf180_default_mod_r r=1k
+vpostdiv1 (postdiv1_s 0) v dc=0
+rpostdiv1 (postdiv1_s postdiv1) gf180_default_mod_r r=1k
+clp (foutp 0) gf180_default_mod_c c=50f
+cln (foutn 0) gf180_default_mod_c c=50f
+cmr (pfd_ref_o 0) gf180_default_mod_c c=50f
+cmf (pfd_fb_o 0) gf180_default_mod_c c=50f
+ckr (ckref 0) gf180_default_mod_c c=20f
+ckf (ckfb 0) gf180_default_mod_c c=20f
+xdut (vdda 0 vddd 0 fref vcop vcon ckref ckfb pfd_ref_o pfd_fb_o foutp foutn rst_n pll_en pll_byp out_en ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 refdiv1 refdiv0 postdiv1 postdiv0) clock_path
+control
+  options temp=27
+  save v(foutp) v(foutn) v(pfd_fb_o) v(pfd_ref_o) v(ckfb) v(ckref)
+  analysis tr tran stop=1.1075e-07 step=1p maxstep=1.5625e-11
+endc

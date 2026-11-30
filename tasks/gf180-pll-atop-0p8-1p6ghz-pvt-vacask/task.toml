@@ -1,0 +1,37 @@
+schema_version = "1.3"
+artifacts = ["/app/pll_blocks.sim", "/app/config.json"]
+
+[task]
+name = "analog-arena/gf180-pll-atop-0p8-1p6ghz-pvt-vacask"
+description = "Design the six transistor-level blocks of a GF180MCU integer-N charge-pump PLL (LC VCO 0.8 to 1.6 GHz in two bands, PFD and charge pump, on-chip loop filter, dividers and output path, bias, analog test), written as VACASK netlists for a fixed top level, that meet block-level and loop-level limits on coverage, tuning, phase noise, supply rejection, divider and output timing, charge-pump accuracy, loop bandwidth, phase margin, lock time, spur, jitter, power and area (some block-level checks and a few full-chip runs across process, supply and temperature corners, the rest at the typical corner)."
+authors = [{ name = "Yuling Hu" }]
+
+[metadata]
+category = "Hardware, Embedded, and Low-Level Systems"
+subcategory = "Analog and mixed-signal circuit design"
+task_objective = ["Implement"]
+artifact_type = ["Hardware or firmware artifact"]
+
+[agent]
+timeout_sec = 86400.0
+user = "agent"
+
+[verifier]
+timeout_sec = 3600.0
+user = "root"
+environment_mode = "separate"
+
+[verifier.environment]
+network_mode = "no-network"
+build_timeout_sec = 1800.0
+cpus = 12
+memory_mb = 8192
+storage_mb = 10240
+
+[environment]
+network_mode = "no-network"
+build_timeout_sec = 1800.0
+cpus = 8
+memory_mb = 8192
+storage_mb = 10240
+workdir = "/app"

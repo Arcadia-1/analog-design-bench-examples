@@ -1,0 +1,48 @@
+cp phase
+include "gf180_vacask_common.lib"
+include "design.lib"
+include "mos_tt.lib"
+include "res_tt.lib"
+include "mimcap_tt.lib"
+include "moscap_tt.lib"
+include "pll_kit.lib"
+include "pll_inductors.lib"
+include "dut.sim"
+model v vsource
+model i isource
+vdda (vdda 0) v dc=3.3
+vddd (vddd 0) v dc=3.3
+ib (0 ibias) i dc=10u
+rib (ibias 0) gf180_default_mod_r r=1G
+xibc (vdda vdda ibias vdda) pfet33 w=10u l=0.5u
+vrst_n (rst_n_s 0) v dc=3.3
+rrst_n (rst_n_s rst_n) gf180_default_mod_r r=1k
+vpll_en (pll_en_s 0) v dc=3.3
+rpll_en (pll_en_s pll_en) gf180_default_mod_r r=1k
+vpll_byp (pll_byp_s 0) v dc=0
+rpll_byp (pll_byp_s pll_byp) gf180_default_mod_r r=1k
+vvctest_en (vctest_en_s 0) v dc=0
+rvctest_en (vctest_en_s vctest_en) gf180_default_mod_r r=1k
+vvcforce (vcforce_s 0) v type="pulse" val0=3.3 val1=0 delay=1.5n rise=100p
+rvcforce (vcforce_s vcforce) gf180_default_mod_r r=1k
+vicp0 (icp0_s 0) v dc=3.3
+ricp0 (icp0_s icp0) gf180_default_mod_r r=1k
+vicp1 (icp1_s 0) v dc=3.3
+ricp1 (icp1_s icp1) gf180_default_mod_r r=1k
+vicp2 (icp2_s 0) v dc=3.3
+ricp2 (icp2_s icp2) gf180_default_mod_r r=1k
+vicp3 (icp3_s 0) v dc=0
+ricp3 (icp3_s icp3) gf180_default_mod_r r=1k
+rmon (icp_mon 0) gf180_default_mod_r r=1e9
+vct (vctrl 0) v dc=1.65
+vref (ckref 0) v type="pulse" val0=0 val1=3.3 delay=6e-09+max(-(dt),0) rise=100p fall=100p width=1e-08 period=2.5e-08
+vfb (ckfb 0) v type="pulse" val0=0 val1=3.3 delay=6e-09+max(dt,0) rise=100p fall=100p width=1e-08 period=2.5e-08
+xbias (vdda 0 vddd 0 ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3) bias_gen
+xdut (vdda 0 vddd 0 ckref ckfb vctrl rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon) pfd_cp
+control
+  var dt=0
+  options temp=27
+  save i(vct)
+  sweep dt variable="dt" values=[-4e-09, -2e-09, -1e-10, -2e-11, 0, 2e-11, 1e-10, 2e-09, 4e-09]
+    analysis tr tran stop=1.185e-07 step=10p maxstep=100p
+endc

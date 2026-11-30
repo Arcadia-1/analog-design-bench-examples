@@ -1,0 +1,182 @@
+* Mode sequence at tt / 1.8 V / 27 C, CL = 15 nF, with VREF = 0.6 V in the first ON phase, 0.6525 V in the second
+* and 0.54 V in the third (VREF moves at the start of the OFF phase before each ON phase, 1 us edges):
+*   OFF 0.1 ms, ON 1.5 ms, OFF 0.2 ms, BYPASS 0.5 ms, OFF 0.2 ms, ON 1.5 ms, OFF 0.2 ms, RETENTION 0.5 ms,
+*   OFF 0.2 ms, ON 1.5 ms.  Mode inputs and load change with 1 us edges; the sink is set to 5 mA, and to 0.5 mA
+*   in RETENTION.
+* For each ON phase: the time after its start from which VOUT stays within 12 mV of 2 x its VREF (1.2, 1.305
+* and 1.08 V) until its end, the largest VOUT - 2 x VREF, and the error at the end of the phase (the time counts
+* only when that end error is within 12 mV).  For BYPASS and RETENTION: the worst level over the last 20 % of the
+* phase.  For each OFF
+* phase: the highest VOUT and abs(average I(vdd)) + abs(average I(vddret)) over its last 20 %; for RETENTION
+* also everything it draws beyond the load over the same window.  For each ON phase, over its last 20 %: the
+* average vdd current minus the load current, and the rms of VOUT about its mean (grading takes the rms about
+* a least-squares cubic, which is never larger).  For BYPASS, over its last 20 %: the average vdd
+* current minus the load current and the average vddret current.  For every phase, over its last 20 %: the
+* average current of the vref source (the vref pin current with the opposite sign), the average currents at
+* en, ret and byp, and in the ON phases the average current of the vddret source.
+* Run with `ngspice -b testbench/tb_mode_sequence_tt.spi`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6 PWL(0 0.6 2.3m 0.6 2.301m 0.6525 4.7m 0.6525 4.701m 0.54 6.4m 0.54)
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 PWL(0 0 100u 0 101u 1 1.6m 1 1.601m 0 2.5m 0 2.501m 1 4m 1 4.001m 0 4.9m 0 4.901m 1 6.4m 1)
+VCBY cby 0 PWL(0 0 1.8m 0 1.801m 1 2.3m 1 2.301m 0 6.4m 0)
+VCRT crt 0 PWL(0 0 4.2m 0 4.201m 1 4.7m 1 4.701m 0 6.4m 0)
+VIL ilc 0 PWL(0 5m 4.2m 5m 4.201m 0.5m 4.7m 0.5m 4.701m 5m 6.4m 5m)
+.control
+set noaskquit
+tran 0.1u 6.4m 0 0.5u
+let err1 = abs(v(vout) - 1.2)
+let err2 = abs(v(vout) - 1.305)
+let err3 = abs(v(vout) - 1.08)
+meas tran t1 WHEN err1=12m CROSS=LAST FROM=0.1m TO=1.6m
+meas tran t2 WHEN err2=12m CROSS=LAST FROM=2.5m TO=4m
+meas tran t3 WHEN err3=12m CROSS=LAST FROM=4.9m TO=6.4m
+let on1_time_s = t1 - 0.1m
+let on2_time_s = t2 - 2.5m
+let on3_time_s = t3 - 4.9m
+meas tran vmax1 MAX v(vout) FROM=0.1m TO=1.6m
+meas tran vmax2 MAX v(vout) FROM=2.5m TO=4m
+meas tran vmax3 MAX v(vout) FROM=4.9m TO=6.4m
+let on1_overshoot_v = vmax1 - 1.2
+let on2_overshoot_v = vmax2 - 1.305
+let on3_overshoot_v = vmax3 - 1.08
+meas tran on1_end_error_v FIND err1 AT=1.6m
+meas tran on2_end_error_v FIND err2 AT=4m
+meas tran on3_end_error_v FIND err3 AT=6.3999m
+meas tran vbyp_min MIN v(vout) FROM=2.2m TO=2.3m
+let bypass_drop_fraction = (1.8 - vbyp_min) / 1.8
+let ret_err = abs(v(vout) - 0.9)
+meas tran ret_err_max MAX ret_err FROM=4.6m TO=4.7m
+let retention_error_fraction = ret_err_max / 0.9
+print on1_time_s on2_time_s on3_time_s on1_overshoot_v on2_overshoot_v on3_overshoot_v
+meas tran off1_vout_max_v MAX v(vout) FROM=0.08m TO=0.1m
+meas tran off1_ivdd AVG i(vdd) FROM=0.08m TO=0.1m
+meas tran off1_ivret AVG i(vret) FROM=0.08m TO=0.1m
+let off1_current_a = abs(off1_ivdd) + abs(off1_ivret)
+meas tran off2_vout_max_v MAX v(vout) FROM=1.76m TO=1.8m
+meas tran off2_ivdd AVG i(vdd) FROM=1.76m TO=1.8m
+meas tran off2_ivret AVG i(vret) FROM=1.76m TO=1.8m
+let off2_current_a = abs(off2_ivdd) + abs(off2_ivret)
+meas tran off3_vout_max_v MAX v(vout) FROM=2.46m TO=2.5m
+meas tran off3_ivdd AVG i(vdd) FROM=2.46m TO=2.5m
+meas tran off3_ivret AVG i(vret) FROM=2.46m TO=2.5m
+let off3_current_a = abs(off3_ivdd) + abs(off3_ivret)
+meas tran off4_vout_max_v MAX v(vout) FROM=4.16m TO=4.2m
+meas tran off4_ivdd AVG i(vdd) FROM=4.16m TO=4.2m
+meas tran off4_ivret AVG i(vret) FROM=4.16m TO=4.2m
+let off4_current_a = abs(off4_ivdd) + abs(off4_ivret)
+meas tran off5_vout_max_v MAX v(vout) FROM=4.86m TO=4.9m
+meas tran off5_ivdd AVG i(vdd) FROM=4.86m TO=4.9m
+meas tran off5_ivret AVG i(vret) FROM=4.86m TO=4.9m
+let off5_current_a = abs(off5_ivdd) + abs(off5_ivret)
+meas tran ret_ivdd AVG i(vdd) FROM=4.6m TO=4.7m
+meas tran ret_ivret AVG i(vret) FROM=4.6m TO=4.7m
+let ret_load = 0.5m * tanh(v(vout) / 0.1)
+meas tran ret_load_avg AVG ret_load FROM=4.6m TO=4.7m
+let retention_quiescent_a = abs(ret_ivdd) + abs(-ret_ivret - ret_load_avg)
+print bypass_drop_fraction retention_error_fraction retention_quiescent_a
+print off1_vout_max_v off2_vout_max_v off3_vout_max_v off4_vout_max_v off5_vout_max_v
+print off1_current_a off2_current_a off3_current_a off4_current_a off5_current_a
+let on_load = 5m * tanh(v(vout) / 0.1)
+meas tran on1_ivdd AVG i(vdd) FROM=1.3m TO=1.6m
+meas tran on1_load AVG on_load FROM=1.3m TO=1.6m
+let on1_supply_minus_load_a = -on1_ivdd - on1_load
+meas tran on1_mean AVG v(vout) FROM=1.3m TO=1.6m
+let on1_dev2 = (v(vout) - on1_mean) * (v(vout) - on1_mean)
+meas tran on1_ms AVG on1_dev2 FROM=1.3m TO=1.6m
+let on1_ripple_rms_about_mean_v = sqrt(on1_ms)
+meas tran on2_ivdd AVG i(vdd) FROM=3.7m TO=4m
+meas tran on2_load AVG on_load FROM=3.7m TO=4m
+let on2_supply_minus_load_a = -on2_ivdd - on2_load
+meas tran on2_mean AVG v(vout) FROM=3.7m TO=4m
+let on2_dev2 = (v(vout) - on2_mean) * (v(vout) - on2_mean)
+meas tran on2_ms AVG on2_dev2 FROM=3.7m TO=4m
+let on2_ripple_rms_about_mean_v = sqrt(on2_ms)
+meas tran on3_ivdd AVG i(vdd) FROM=6.1m TO=6.4m
+meas tran on3_load AVG on_load FROM=6.1m TO=6.4m
+let on3_supply_minus_load_a = -on3_ivdd - on3_load
+meas tran on3_mean AVG v(vout) FROM=6.1m TO=6.4m
+let on3_dev2 = (v(vout) - on3_mean) * (v(vout) - on3_mean)
+meas tran on3_ms AVG on3_dev2 FROM=6.1m TO=6.4m
+let on3_ripple_rms_about_mean_v = sqrt(on3_ms)
+meas tran byp_ivdd AVG i(vdd) FROM=2.2m TO=2.3m
+meas tran byp_ivret AVG i(vret) FROM=2.2m TO=2.3m
+meas tran byp_load AVG on_load FROM=2.2m TO=2.3m
+let bypass_supply_minus_load_a = -byp_ivdd - byp_load
+let bypass_i_vddret_a = -byp_ivret
+print on1_supply_minus_load_a on2_supply_minus_load_a on3_supply_minus_load_a
+print on1_ripple_rms_about_mean_v on2_ripple_rms_about_mean_v on3_ripple_rms_about_mean_v
+print bypass_supply_minus_load_a bypass_i_vddret_a
+let seq_en_w = (v(ens) - v(en)) / 1k
+let seq_ret_w = (v(rts) - v(ret)) / 1k
+let seq_byp_w = (v(bys) - v(byp)) / 1k
+meas tran pin_off1_vref AVG i(vref) FROM=0.08m TO=0.1m
+meas tran pin_off1_en AVG seq_en_w FROM=0.08m TO=0.1m
+meas tran pin_off1_ret AVG seq_ret_w FROM=0.08m TO=0.1m
+meas tran pin_off1_byp AVG seq_byp_w FROM=0.08m TO=0.1m
+meas tran pin_on1_vref AVG i(vref) FROM=1.3m TO=1.6m
+meas tran pin_on1_en AVG seq_en_w FROM=1.3m TO=1.6m
+meas tran pin_on1_ret AVG seq_ret_w FROM=1.3m TO=1.6m
+meas tran pin_on1_byp AVG seq_byp_w FROM=1.3m TO=1.6m
+meas tran pin_off2_vref AVG i(vref) FROM=1.76m TO=1.8m
+meas tran pin_off2_en AVG seq_en_w FROM=1.76m TO=1.8m
+meas tran pin_off2_ret AVG seq_ret_w FROM=1.76m TO=1.8m
+meas tran pin_off2_byp AVG seq_byp_w FROM=1.76m TO=1.8m
+meas tran pin_byp_vref AVG i(vref) FROM=2.2m TO=2.3m
+meas tran pin_byp_en AVG seq_en_w FROM=2.2m TO=2.3m
+meas tran pin_byp_ret AVG seq_ret_w FROM=2.2m TO=2.3m
+meas tran pin_byp_byp AVG seq_byp_w FROM=2.2m TO=2.3m
+meas tran pin_off3_vref AVG i(vref) FROM=2.46m TO=2.5m
+meas tran pin_off3_en AVG seq_en_w FROM=2.46m TO=2.5m
+meas tran pin_off3_ret AVG seq_ret_w FROM=2.46m TO=2.5m
+meas tran pin_off3_byp AVG seq_byp_w FROM=2.46m TO=2.5m
+meas tran pin_on2_vref AVG i(vref) FROM=3.7m TO=4m
+meas tran pin_on2_en AVG seq_en_w FROM=3.7m TO=4m
+meas tran pin_on2_ret AVG seq_ret_w FROM=3.7m TO=4m
+meas tran pin_on2_byp AVG seq_byp_w FROM=3.7m TO=4m
+meas tran pin_off4_vref AVG i(vref) FROM=4.16m TO=4.2m
+meas tran pin_off4_en AVG seq_en_w FROM=4.16m TO=4.2m
+meas tran pin_off4_ret AVG seq_ret_w FROM=4.16m TO=4.2m
+meas tran pin_off4_byp AVG seq_byp_w FROM=4.16m TO=4.2m
+meas tran pin_ret_vref AVG i(vref) FROM=4.6m TO=4.7m
+meas tran pin_ret_en AVG seq_en_w FROM=4.6m TO=4.7m
+meas tran pin_ret_ret AVG seq_ret_w FROM=4.6m TO=4.7m
+meas tran pin_ret_byp AVG seq_byp_w FROM=4.6m TO=4.7m
+meas tran pin_off5_vref AVG i(vref) FROM=4.86m TO=4.9m
+meas tran pin_off5_en AVG seq_en_w FROM=4.86m TO=4.9m
+meas tran pin_off5_ret AVG seq_ret_w FROM=4.86m TO=4.9m
+meas tran pin_off5_byp AVG seq_byp_w FROM=4.86m TO=4.9m
+meas tran pin_on3_vref AVG i(vref) FROM=6.1m TO=6.4m
+meas tran pin_on3_en AVG seq_en_w FROM=6.1m TO=6.4m
+meas tran pin_on3_ret AVG seq_ret_w FROM=6.1m TO=6.4m
+meas tran pin_on3_byp AVG seq_byp_w FROM=6.1m TO=6.4m
+meas tran pin_on1_vddret AVG i(vret) FROM=1.3m TO=1.6m
+meas tran pin_on2_vddret AVG i(vret) FROM=3.7m TO=4m
+meas tran pin_on3_vddret AVG i(vret) FROM=6.1m TO=6.4m
+print pin_off1_vref pin_on1_vref pin_off2_vref pin_byp_vref pin_off3_vref pin_on2_vref pin_off4_vref pin_ret_vref pin_off5_vref pin_on3_vref
+print pin_off1_en pin_on1_en pin_off2_en pin_byp_en pin_off3_en pin_on2_en pin_off4_en pin_ret_en pin_off5_en pin_on3_en
+print pin_off1_ret pin_on1_ret pin_off2_ret pin_byp_ret pin_off3_ret pin_on2_ret pin_off4_ret pin_ret_ret pin_off5_ret pin_on3_ret
+print pin_off1_byp pin_on1_byp pin_off2_byp pin_byp_byp pin_off3_byp pin_on2_byp pin_off4_byp pin_ret_byp pin_off5_byp pin_on3_byp
+print pin_on1_vddret pin_on2_vddret pin_on3_vddret
+quit
+.endc
+.end

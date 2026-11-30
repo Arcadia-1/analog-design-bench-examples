@@ -1,0 +1,27 @@
+* LDO-04  Load step
+* ON mode, VREF = {{VREF}} V, CL = {{CL}} F.  Two operating points give the DC output at the light load ({{I_LO}} A) and at the
+* heavy load ({{I_HI}} A).  In the transient the sink steps from the light to the heavy load at {{T_UP}} s and
+* back at {{T_DOWN}} s, with {{T_EDGE}} s edges.  Plots: light-load point, heavy-load point, transient (with the
+* supply and pin currents and the mode-input nodes).
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit
+{{FIXTURE}}
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC {{I_LO}} PWL(0 {{I_LO}} {{T_UP}} {{I_LO}} {{T_UP_END}} {{I_HI}} {{T_DOWN}} {{I_HI}} {{T_DOWN_END}} {{I_LO}})
+.control
+set filetype=ascii
+set appendwrite
+op
+write {{RAW}} v(vout)
+alter vil dc = {{I_HI}}
+op
+write {{RAW}} v(vout)
+alter vil dc = {{I_LO}}
+tran {{TSTEP}} {{TSTOP}} 0 {{TMAX}}
+write {{RAW}} v(vout) i(vdd) i(vret) i(vref) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+.endc
+.end

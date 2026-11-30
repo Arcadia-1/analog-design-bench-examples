@@ -1,0 +1,18 @@
+* LDO-07  Mismatch sample
+* ON mode, one operating point at ILOAD = {{ILOAD}} A with the mismatch models and the seed below.
+{{SEED_OPTION}}
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+{{FIXTURE}}
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC {{ILOAD}}
+.control
+set filetype=ascii
+op
+write {{RAW}} v(vout)
+.endc
+.end

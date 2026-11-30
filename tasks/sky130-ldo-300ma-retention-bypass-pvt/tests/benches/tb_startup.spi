@@ -1,0 +1,20 @@
+* LDO-05  Enable
+* The run starts in the OFF state; en rises at {{T_EN}} s with a {{T_EDGE}} s edge.  ILOAD = {{ILOAD}} A, CL = {{CL}} F.
+* At the end of the start-up record ({{T_LOAD}} s) the sink steps to {{ILOAD_TONE}} A with a {{T_EDGE}} s edge, and a
+* tone on VDD follows (VDD_TRAN in the fixture).
+* VOUT, the supply and pin currents and the mode-input nodes are written.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit
+{{FIXTURE}}
+VCEN cen 0 PWL(0 0 {{T_EN}} 0 {{T_EN_END}} 1)
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC {{ILOAD}} PWL(0 {{ILOAD}} {{T_LOAD}} {{ILOAD}} {{T_LOAD_END}} {{ILOAD_TONE}})
+.control
+set filetype=ascii
+tran {{TSTEP}} {{TSTOP}} 0 {{TMAX}}
+write {{RAW}} v(vout) i(vdd) i(vret) i(vref) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+.endc
+.end

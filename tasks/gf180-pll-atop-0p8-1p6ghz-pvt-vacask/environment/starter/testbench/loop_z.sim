@@ -1,0 +1,132 @@
+loop node impedance
+include "gf180_vacask_common.lib"
+include "design.lib"
+include "mos_tt.lib"
+include "res_tt.lib"
+include "mimcap_tt.lib"
+include "moscap_tt.lib"
+include "pll_kit.lib"
+include "pll_inductors.lib"
+include "dut.sim"
+model v vsource
+model i isource
+vdda (vdda 0) v dc=3.3
+vddd (vddd 0) v dc=3.3
+ib (0 ibias) i dc=10u
+rib (ibias 0) gf180_default_mod_r r=1G
+xibc (vdda vdda ibias vdda) pfet33 w=10u l=0.5u
+vrst_n (rst_n_s 0) v dc=3.3
+rrst_n (rst_n_s rst_n) gf180_default_mod_r r=1k
+vpll_en (pll_en_s 0) v dc=3.3
+rpll_en (pll_en_s pll_en) gf180_default_mod_r r=1k
+vpll_byp (pll_byp_s 0) v dc=0
+rpll_byp (pll_byp_s pll_byp) gf180_default_mod_r r=1k
+vicp0 (icp0_s 0) v dc=3.3
+ricp0 (icp0_s icp0) gf180_default_mod_r r=1k
+vicp1 (icp1_s 0) v dc=3.3
+ricp1 (icp1_s icp1) gf180_default_mod_r r=1k
+vicp2 (icp2_s 0) v dc=3.3
+ricp2 (icp2_s icp2) gf180_default_mod_r r=1k
+vicp3 (icp3_s 0) v dc=0
+ricp3 (icp3_s icp3) gf180_default_mod_r r=1k
+vlfr0 (lfr0_s 0) v dc=0
+rlfr0 (lfr0_s lfr0) gf180_default_mod_r r=1k
+vlfr1 (lfr1_s 0) v dc=0
+rlfr1 (lfr1_s lfr1) gf180_default_mod_r r=1k
+vlfr2 (lfr2_s 0) v dc=3.3
+rlfr2 (lfr2_s lfr2) gf180_default_mod_r r=1k
+vatsel0 (atsel0_s 0) v dc=0
+ratsel0 (atsel0_s atsel0) gf180_default_mod_r r=1k
+vatsel1 (atsel1_s 0) v dc=0
+ratsel1 (atsel1_s atsel1) gf180_default_mod_r r=1k
+vvcforce (vcforce_s 0) v dc=0
+rvcforce (vcforce_s vcforce) gf180_default_mod_r r=1k
+vvctest_en (vctest_en_s 0) v dc=3.3
+rvctest_en (vctest_en_s vctest_en) gf180_default_mod_r r=1k
+vvctrl_test (vctrl_test_s 0) v dc=1.65
+rvctrl_test (vctrl_test_s vctrl_test) gf180_default_mod_r r=50
+vbz (vbz 0) v dc=1.65
+lbz (vbz vctrl) pll_l l=1e6
+rbz (vbz vctrl) gf180_default_mod_r r=1
+vr (ckref 0) v dc=0
+vf (ckfb 0) v dc=0
+rat (atest 0) gf180_default_mod_r r=10M
+ii (0 vctrl) i dc=0 mag=1
+xbias (vdda 0 vddd 0 ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3) bias_gen
+xpfd (vdda 0 vddd 0 ckref ckfb vctrl rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon) pfd_cp
+vmaf (vdda vdda_f) v dc=0
+vmdf (vddd vddd_f) v dc=0
+xlf (vdda_f 0 vddd_f 0 vctrl lfr2 lfr1 lfr0) loop_filter
+xtst (vdda 0 vddd 0 vctrl vctrl_test atest rst_n pll_en pll_byp vcforce vctest_en atsel1 atsel0 icp_mon vtail_mon vb0 vb1 vb2 vb3) analog_test
+control
+  options temp=27 op_nsiter=5
+  save v(vctrl) i(vbz) i(vmaf) i(vmdf) i(vlfr0) i(vlfr1) i(vlfr2) v(lfr0) v(lfr1) v(lfr2)
+  alter instance("vlfr0") dc=0
+  alter instance("vlfr1") dc=0
+  alter instance("vlfr2") dc=3.3
+  alter instance("vicp0") dc=3.3
+  alter instance("vicp1") dc=3.3
+  alter instance("vicp2") dc=3.3
+  alter instance("vicp3") dc=0
+  alter instance("vbz") dc=1.65
+  alter instance("vvctrl_test") dc=1.65
+  alter instance("vvctest_en") dc=3.3
+  alter instance("rbz") r=1
+  analysis xt0 op store="xt0"
+  alter instance("vvctest_en") dc=0
+  analysis st0 tran stop=60n step=50p maxstep=200p icmode="uic" ic="xt0" store="idle0"
+  alter instance("rbz") r=1e15
+  analysis op0 op nodeset="idle0"
+  analysis ac0 ac nodeset="idle0" from=1e3 to=1e9 mode="dec" points=40
+  alter instance("vlfr0") dc=0
+  alter instance("vlfr1") dc=0
+  alter instance("vlfr2") dc=0
+  alter instance("vicp0") dc=3.3
+  alter instance("vicp1") dc=3.3
+  alter instance("vicp2") dc=3.3
+  alter instance("vicp3") dc=0
+  alter instance("vbz") dc=1.65
+  alter instance("vvctrl_test") dc=1.65
+  alter instance("vvctest_en") dc=3.3
+  alter instance("rbz") r=1
+  analysis xt1 op store="xt1"
+  alter instance("vvctest_en") dc=0
+  analysis st1 tran stop=60n step=50p maxstep=200p icmode="uic" ic="xt1" store="idle1"
+  alter instance("rbz") r=1e15
+  analysis op1 op nodeset="idle1"
+  analysis ac1 ac nodeset="idle1" from=1e3 to=1e9 mode="dec" points=40
+  alter instance("vlfr0") dc=3.3
+  alter instance("vlfr1") dc=3.3
+  alter instance("vlfr2") dc=3.3
+  alter instance("vicp0") dc=3.3
+  alter instance("vicp1") dc=3.3
+  alter instance("vicp2") dc=3.3
+  alter instance("vicp3") dc=0
+  alter instance("vbz") dc=1.65
+  alter instance("vvctrl_test") dc=1.65
+  alter instance("vvctest_en") dc=3.3
+  alter instance("rbz") r=1
+  analysis xt2 op store="xt2"
+  alter instance("vvctest_en") dc=0
+  analysis st2 tran stop=60n step=50p maxstep=200p icmode="uic" ic="xt2" store="idle2"
+  alter instance("rbz") r=1e15
+  analysis op2 op nodeset="idle2"
+  analysis ac2 ac nodeset="idle2" from=1e3 to=1e9 mode="dec" points=40
+  alter instance("vlfr0") dc=0
+  alter instance("vlfr1") dc=0
+  alter instance("vlfr2") dc=3.3
+  alter instance("vicp0") dc=3.3
+  alter instance("vicp1") dc=3.3
+  alter instance("vicp2") dc=3.3
+  alter instance("vicp3") dc=3.3
+  alter instance("vbz") dc=2.2
+  alter instance("vvctrl_test") dc=2.2
+  alter instance("vvctest_en") dc=3.3
+  alter instance("rbz") r=1
+  analysis xt3 op store="xt3"
+  alter instance("vvctest_en") dc=0
+  analysis st3 tran stop=60n step=50p maxstep=200p icmode="uic" ic="xt3" store="idle3"
+  alter instance("rbz") r=1e15
+  analysis op3 op nodeset="idle3"
+  analysis ac3 ac nodeset="idle3" from=1e3 to=1e9 mode="dec" points=40
+endc

@@ -1,0 +1,30 @@
+// Phase-domain VCO with feedback divider, for mixed-level closed-loop benches.
+//   f_vco = f0 + k1*(V(vctrl)-v0) + k2*(V(vctrl)-v0)^2          [Hz]
+//   ckfb  = square wave at f_vco / n (smooth edges), 0 .. vhi
+//   fmon  = (f_vco - ftarget) / ftarget, as a voltage (for lock detection)
+// The phase (cycles of ckfb) is the time integral of f_vco / n, zero at t = 0.
+`include "constants.vams"
+`include "disciplines.vams"
+module vco_div_beh(vctrl, ckfb, fmon, gnd);
+    inout vctrl, ckfb, fmon, gnd;
+    electrical vctrl, ckfb, fmon, gnd;
+    parameter real f0 = 1.28e9;
+    parameter real v0 = 1.65;
+    parameter real k1 = 30e6;
+    parameter real k2 = 0.0;
+    parameter real n = 32.0;
+    parameter real ftarget = 1.28e9;
+    parameter real vhi = 3.3;
+    parameter real sharp = 30.0;
+    parameter real cin = 0.5e-12;
+    parameter real ph0 = 0.25;
+    real fv, x, ph;
+    analog begin
+        x = V(vctrl, gnd) - v0;
+        fv = f0 + k1*x + k2*x*x;
+        ph = idt(fv/n, 0.0);
+        V(ckfb, gnd) <+ 0.5*vhi*(1.0 + tanh(sharp*sin(2.0*`M_PI*(ph + ph0))));
+        V(fmon, gnd) <+ (fv - ftarget)/ftarget;
+        I(vctrl, gnd) <+ ddt(cin*V(vctrl, gnd));
+    end
+endmodule

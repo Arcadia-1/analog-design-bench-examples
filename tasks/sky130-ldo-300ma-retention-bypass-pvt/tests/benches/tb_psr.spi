@@ -1,0 +1,25 @@
+* LDO-02  Supply rejection
+* ON mode, 1 V AC on VDD (the bias rail follows VDD).  PSR(f) = 20 log10 |V(vout)|.  One plot per load of
+* {{ILOAD_LIST}} A and load capacitor of {{CL_LIST}} F (loads outer, capacitors inner).
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+{{FIXTURE}}
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 0
+.control
+set filetype=ascii
+set appendwrite
+foreach il {{ILOAD_LIST}}
+  alter vil dc = $il
+  foreach cl {{CL_LIST}}
+    alter cl = $cl
+    ac dec {{POINTS_PER_DECADE}} {{F_START}} {{F_STOP}}
+    write {{RAW}} v(vout)
+  end
+end
+.endc
+.end

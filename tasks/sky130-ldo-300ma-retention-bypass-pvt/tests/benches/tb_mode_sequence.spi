@@ -1,0 +1,19 @@
+* LDO-06  Mode sequence
+* OFF, ON, OFF, BYPASS, OFF, ON, OFF, RETENTION, OFF, ON.  The control values and the load follow the
+* piecewise-linear tables below; the load is {{ILOAD_MIN}} A except in retention, where it is {{IRET}} A.
+* VOUT, the currents of VDD, VDDRET and VREF, and the two node voltages of each mode-input resistor are written.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit
+{{FIXTURE}}
+VCEN cen 0 PWL({{PWL_EN}})
+VCBY cby 0 PWL({{PWL_BYP}})
+VCRT crt 0 PWL({{PWL_RET}})
+VIL ilc 0 PWL({{PWL_LOAD}})
+.control
+set filetype=ascii
+tran {{TSTEP}} {{TSTOP}} 0 {{TMAX}}
+write {{RAW}} v(vout) i(vdd) i(vret) i(vref) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+.endc
+.end

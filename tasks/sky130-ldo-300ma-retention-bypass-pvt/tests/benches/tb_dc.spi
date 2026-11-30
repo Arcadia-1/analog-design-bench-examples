@@ -1,0 +1,52 @@
+* LDO-01  Static operating points
+* ON mode: every VREF of {{VREF_LIST}} at every load of {{ILOAD_LIST}} A, then no load at the nominal VREF,
+* then the dropout point (VDD = {{VDD_DROPOUT}} V, VDDRET = {{VDDRET_DROPOUT}} V, VREF = {{VREF_MAX}} V, ILOAD = {{ILOAD_MAX}} A).
+* Then the OFF state (sink set to {{ILOAD_MIN}} A), bypass ({{ILOAD_MIN}} A) and retention ({{IRET}} A).
+* One plot is written per operating point, in that order.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7
+{{FIXTURE}}
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 0
+.control
+set filetype=ascii
+set appendwrite
+foreach vr {{VREF_LIST}}
+  alter vref dc = $vr
+  foreach il {{ILOAD_LIST}}
+    alter vil dc = $il
+    op
+    write {{RAW}} v(vout) i(vdd) i(vss) i(vret) i(vref) v(ibias) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+  end
+end
+alter vref dc = {{VREF_NOM}}
+alter vil dc = 0
+op
+write {{RAW}} v(vout) i(vdd) i(vss) i(vret) i(vref) v(ibias) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+alter vdd dc = {{VDD_DROPOUT}}
+alter vret dc = {{VDDRET_DROPOUT}}
+alter vref dc = {{VREF_MAX}}
+alter vil dc = {{ILOAD_MAX}}
+op
+write {{RAW}} v(vout) i(vdd) i(vss) i(vret) i(vref) v(ibias) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+alter vdd dc = {{VDD}}
+alter vret dc = {{VDDRET}}
+alter vref dc = {{VREF_NOM}}
+alter vcen dc = 0
+alter vil dc = {{ILOAD_MIN}}
+op
+write {{RAW}} v(vout) i(vdd) i(vss) i(vret) i(vref) v(ibias) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+alter vcby dc = 1
+op
+write {{RAW}} v(vout) i(vdd) i(vss) i(vret) i(vref) v(ibias) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+alter vcby dc = 0
+alter vcrt dc = 1
+alter vil dc = {{IRET}}
+op
+write {{RAW}} v(vout) i(vdd) i(vss) i(vret) i(vref) v(ibias) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+.endc
+.end

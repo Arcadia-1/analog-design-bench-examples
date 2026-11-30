@@ -1,0 +1,93 @@
+* Load step after an enable edge at tt / 1.8 V / 27 C, CL = 15 nF: the run starts in OFF with the sink at 5 mA, en
+* rises at 50 us (1 us edge), and the sink steps to 300 mA at 2.05 ms (2 ms after the start of the en edge) and back
+* at 2.07 ms, 10 ns edges; the record ends at 2.09 ms.  Two operating points with en high give the DC output at each
+* load (the DC value of VCEN is 1; the transient follows its PWL from 0).  Prints the largest |VOUT - DC value at
+* the new load| in the 20 us after each edge, the time after each edge from which VOUT stays within 12 mV of that
+* DC value (a settle_*_s that fails to measure with a "last cross" error means VOUT never left the band), and the
+* error at the end of each window: a settling time counts only when that end error is within 12 mV.  Also, over
+* the last 4 us of each 20 us hold, the average supply current minus the load current and the average pin currents.
+* As in grading, this long run limits the time step to 0.2 us and integrates with Gear's method.
+* Run with `ngspice -b testbench/tb_load_step_enable_tt.spi`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit method=gear
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 DC 1 PWL(0 0 50u 0 51u 1)
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 5m PWL(0 5m 2.05m 5m 2.05001m 300m 2.07m 300m 2.07001m 5m)
+.control
+set noaskquit
+op
+let v_light = v(vout)
+set vlight = "$&v_light"
+alter vil dc = 300m
+op
+let v_heavy = v(vout)
+set vheavy = "$&v_heavy"
+alter vil dc = 5m
+echo vout_dc_light_v = $vlight
+echo vout_dc_heavy_v = $vheavy
+tran 10n 2.09m 0 0.2u
+let dev_up = abs(v(vout) - $vheavy)
+let dev_down = abs(v(vout) - $vlight)
+meas tran excursion_up_v MAX dev_up FROM=2.05m TO=2.07m
+meas tran excursion_down_v MAX dev_down FROM=2.07m TO=2.09m
+meas tran t_up WHEN dev_up=12m CROSS=LAST FROM=2.05m TO=2.07m
+meas tran t_down WHEN dev_down=12m CROSS=LAST FROM=2.07m TO=2.09m
+let settle_up_s = t_up - 2.05m
+let settle_down_s = t_down - 2.07m
+meas tran end_error_up_v FIND dev_up AT=2.07m
+meas tran end_error_down_v FIND dev_down AT=2.09m
+print settle_up_s settle_down_s
+meas tran heavy_ivdd AVG i(vdd) FROM=2.066m TO=2.07m
+let heavy_load_w = 300m * tanh(v(vout) / 0.1)
+meas tran heavy_load AVG heavy_load_w FROM=2.066m TO=2.07m
+let heavy_supply_minus_load_a = -heavy_ivdd - heavy_load
+meas tran heavy_ivref AVG i(vref) FROM=2.066m TO=2.07m
+meas tran heavy_ivret AVG i(vret) FROM=2.066m TO=2.07m
+let heavy_en_w = (v(ens) - v(en)) / 1k
+let heavy_ret_w = (v(rts) - v(ret)) / 1k
+let heavy_byp_w = (v(bys) - v(byp)) / 1k
+meas tran heavy_i_en_a AVG heavy_en_w FROM=2.066m TO=2.07m
+meas tran heavy_i_ret_a AVG heavy_ret_w FROM=2.066m TO=2.07m
+meas tran heavy_i_byp_a AVG heavy_byp_w FROM=2.066m TO=2.07m
+let heavy_i_vref_a = -heavy_ivref
+let heavy_i_vddret_a = -heavy_ivret
+meas tran light_ivdd AVG i(vdd) FROM=2.086m TO=2.09m
+let light_load_w = 5m * tanh(v(vout) / 0.1)
+meas tran light_load AVG light_load_w FROM=2.086m TO=2.09m
+let light_supply_minus_load_a = -light_ivdd - light_load
+meas tran light_ivref AVG i(vref) FROM=2.086m TO=2.09m
+meas tran light_ivret AVG i(vret) FROM=2.086m TO=2.09m
+let light_en_w = (v(ens) - v(en)) / 1k
+let light_ret_w = (v(rts) - v(ret)) / 1k
+let light_byp_w = (v(bys) - v(byp)) / 1k
+meas tran light_i_en_a AVG light_en_w FROM=2.086m TO=2.09m
+meas tran light_i_ret_a AVG light_ret_w FROM=2.086m TO=2.09m
+meas tran light_i_byp_a AVG light_byp_w FROM=2.086m TO=2.09m
+let light_i_vref_a = -light_ivref
+let light_i_vddret_a = -light_ivret
+print heavy_supply_minus_load_a heavy_i_vref_a heavy_i_vddret_a heavy_i_en_a heavy_i_ret_a heavy_i_byp_a
+print light_supply_minus_load_a light_i_vref_a light_i_vddret_a light_i_en_a light_i_ret_a light_i_byp_a
+quit
+.endc
+.end

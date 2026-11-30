@@ -1,0 +1,35 @@
+// PLL task device kit for GF180MCU in VACASK. Include after the PDK libraries.
+//
+// nfet33 / pfet33: the PDK 3.3 V MOS (nfet_03v3 / pfet_03v3) for multi-finger devices.
+//   w  = total width, nf = number of fingers, m = number of such devices in parallel.
+// The PDK model cards are binned by width; the kit selects the card from the finger width w/nf
+// (as ngspice does) by building the device from nf * m single-finger devices of width w/nf.
+// Source/drain junction geometry is that of the PDK schematic symbol (0.18 um of diffusion on each side
+// of a gate, shared between neighbouring fingers), given here for the whole device:
+//   ad = int((nf+1)/2) * w/nf * 0.18u      pd = 2*int((nf+1)/2) * (w/nf + 0.18u)
+//   as = int((nf+2)/2) * w/nf * 0.18u      ps = 2*int((nf+2)/2) * (w/nf + 0.18u)
+// The bare PDK subcircuits default to zero junction area and perimeter.
+// The mismatch model (design_mm.lib) sees the whole gate area: par = nf * m.
+// The symbol's nrd / nrs (about 1.3 ohm*um of series resistance) are left at zero.
+subckt nfet33 (d g s b)
+parameters w=1u l=0.28u nf=1 m=1
+  x0 (d g s b) nfet_03v3 (
+    w=w/nf l=l nf=1 m=m*nf par=m*nf
+    ad=int((nf+1)/2)*w/nf*0.18u/nf pd=2*int((nf+1)/2)*(w/nf+0.18u)/nf
+    as=int((nf+2)/2)*w/nf*0.18u/nf ps=2*int((nf+2)/2)*(w/nf+0.18u)/nf
+  )
+ends
+
+subckt pfet33 (d g s b)
+parameters w=1u l=0.28u nf=1 m=1
+  x0 (d g s b) pfet_03v3 (
+    w=w/nf l=l nf=1 m=m*nf par=m*nf
+    ad=int((nf+1)/2)*w/nf*0.18u/nf pd=2*int((nf+1)/2)*(w/nf+0.18u)/nf
+    as=int((nf+2)/2)*w/nf*0.18u/nf ps=2*int((nf+2)/2)*(w/nf+0.18u)/nf
+  )
+ends
+
+// Inductor and coupling primitives used by the kit inductors.
+load "inductor.osdi"
+model pll_l inductor
+model pll_k mutual

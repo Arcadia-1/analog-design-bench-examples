@@ -1,0 +1,22 @@
+* LDO-04  Load step after an enable edge
+* VREF = {{VREF}} V, CL = {{CL}} F.  The run starts in the OFF state; en rises at {{T_EN}} s, and the sink steps from
+* the light load ({{I_LO}} A) to the heavy load ({{I_HI}} A) at {{T_UP}} s and back at {{T_DOWN}} s, with {{T_EDGE}} s
+* edges.  The DC outputs at the two loads come from the operating points of tb_load_step.  Plot: the transient (with
+* the supply and pin currents and the mode-input nodes).
+* The time step of this long run is limited to {{TMAX}} s, too coarse to resolve the fastest modes of some loops; the
+* trapezoidal rule keeps such unresolved modes alive as a point-to-point oscillation, Gear's method damps them.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.temp {{TEMP}}
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit method=gear
+{{FIXTURE}}
+VCEN cen 0 PWL(0 0 {{T_EN}} 0 {{T_EN_END}} 1)
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC {{I_LO}} PWL(0 {{I_LO}} {{T_UP}} {{I_LO}} {{T_UP_END}} {{I_HI}} {{T_DOWN}} {{I_HI}} {{T_DOWN_END}} {{I_LO}})
+.control
+set filetype=ascii
+tran {{TSTEP}} {{TSTOP}} 0 {{TMAX}}
+write {{RAW}} v(vout) i(vdd) i(vret) i(vref) v(ens) v(en) v(rts) v(ret) v(bys) v(byp)
+.endc
+.end

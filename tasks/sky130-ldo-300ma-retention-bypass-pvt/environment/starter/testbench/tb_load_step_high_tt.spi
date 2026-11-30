@@ -1,0 +1,93 @@
+* Load step between the typical and the maximum load at tt / 1.8 V / 27 C, ON mode, VREF = 0.6 V, CL = 15 nF:
+* 200 mA to 300 mA at 5 us and back at 25 us, 10 ns edges.  Grading runs this step into 5, 15 and 50 nF at every
+* PVT point, at VREF = 0.6525 V at VDD = 1.62 V, 0.6 V at the nominal point and 0.54 V at VDD = 1.98 V.
+* Two operating points give the DC output at each load.  Prints the largest |VOUT - DC value at the new load|
+* in the 20 us after each edge, the time after each edge from which VOUT stays within 12 mV of that DC
+* value (a settle_*_s that fails to measure with a "last cross" error means VOUT never left the band), and
+* the error at the end of each window: a settling time counts only when that end error is within 12 mV.
+* Also, over the last 4 us of each 20 us hold (21 to 25 us and 41 to 45 us), the average supply current
+* minus the load current and the average pin currents.
+* Run with `ngspice -b testbench/tb_load_step_high_tt.spi`.
+.lib "/opt/sky130/continuous/sky130.lib.spice" tt
+.include "/app/circuit.spi"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 noinit
+.temp 27
+* Fixture, as in grading: VDD on vdd, VDDRET = VDD/2 on vddret, VREF through 10 kohm, the 5 uA bias source
+* (fed from vdd, with its headroom), the mode inputs through 1 kohm (cen, crt, cby carry the logic value) and the load:
+* CL in parallel with a sink that draws V(ilc) amperes x tanh(VOUT / 0.1 V).
+VDD vdd 0 DC 1.8
+VSS vss 0 DC 0
+VRET vddret 0 DC 0.9
+VREF vrefs 0 DC 0.6
+RREF vrefs vref 10k
+BIB vdd ibias I = 5u * tanh((v(vdd) - v(ibias)) / 0.05)
+BEN ens 0 V = v(vdd) * v(cen)
+BRT rts 0 V = v(vdd) * v(crt)
+BBY bys 0 V = v(vdd) * v(cby)
+REN ens en 1k
+RRT rts ret 1k
+RBY bys byp 1k
+XDUT vss vdd vddret vref ibias en ret byp vout ldo
+CL vout 0 15n
+BLOAD vout 0 I = v(ilc) * tanh(v(vout) / 0.1)
+VCEN cen 0 DC 1
+VCRT crt 0 DC 0
+VCBY cby 0 DC 0
+VIL ilc 0 DC 200m PWL(0 200m 5u 200m 5.01u 300m 25u 300m 25.01u 200m)
+.control
+set noaskquit
+op
+let v_light = v(vout)
+set vlight = "$&v_light"
+alter vil dc = 300m
+op
+let v_heavy = v(vout)
+set vheavy = "$&v_heavy"
+alter vil dc = 200m
+echo vout_dc_light_v = $vlight
+echo vout_dc_heavy_v = $vheavy
+tran 1n 45u 0 5n
+let dev_up = abs(v(vout) - $vheavy)
+let dev_down = abs(v(vout) - $vlight)
+meas tran excursion_up_v MAX dev_up FROM=5u TO=25u
+meas tran excursion_down_v MAX dev_down FROM=25u TO=45u
+meas tran t_up WHEN dev_up=12m CROSS=LAST FROM=5u TO=25u
+meas tran t_down WHEN dev_down=12m CROSS=LAST FROM=25u TO=45u
+let settle_up_s = t_up - 5u
+let settle_down_s = t_down - 25u
+meas tran end_error_up_v FIND dev_up AT=25u
+meas tran end_error_down_v FIND dev_down AT=45u
+print settle_up_s settle_down_s
+meas tran heavy_ivdd AVG i(vdd) FROM=21u TO=25u
+let heavy_load_w = 300m * tanh(v(vout) / 0.1)
+meas tran heavy_load AVG heavy_load_w FROM=21u TO=25u
+let heavy_supply_minus_load_a = -heavy_ivdd - heavy_load
+meas tran heavy_ivref AVG i(vref) FROM=21u TO=25u
+meas tran heavy_ivret AVG i(vret) FROM=21u TO=25u
+let heavy_en_w = (v(ens) - v(en)) / 1k
+let heavy_ret_w = (v(rts) - v(ret)) / 1k
+let heavy_byp_w = (v(bys) - v(byp)) / 1k
+meas tran heavy_i_en_a AVG heavy_en_w FROM=21u TO=25u
+meas tran heavy_i_ret_a AVG heavy_ret_w FROM=21u TO=25u
+meas tran heavy_i_byp_a AVG heavy_byp_w FROM=21u TO=25u
+let heavy_i_vref_a = -heavy_ivref
+let heavy_i_vddret_a = -heavy_ivret
+meas tran light_ivdd AVG i(vdd) FROM=41u TO=45u
+let light_load_w = 200m * tanh(v(vout) / 0.1)
+meas tran light_load AVG light_load_w FROM=41u TO=45u
+let light_supply_minus_load_a = -light_ivdd - light_load
+meas tran light_ivref AVG i(vref) FROM=41u TO=45u
+meas tran light_ivret AVG i(vret) FROM=41u TO=45u
+let light_en_w = (v(ens) - v(en)) / 1k
+let light_ret_w = (v(rts) - v(ret)) / 1k
+let light_byp_w = (v(bys) - v(byp)) / 1k
+meas tran light_i_en_a AVG light_en_w FROM=41u TO=45u
+meas tran light_i_ret_a AVG light_ret_w FROM=41u TO=45u
+meas tran light_i_byp_a AVG light_byp_w FROM=41u TO=45u
+let light_i_vref_a = -light_ivref
+let light_i_vddret_a = -light_ivret
+print heavy_supply_minus_load_a heavy_i_vref_a heavy_i_vddret_a heavy_i_en_a heavy_i_ret_a heavy_i_byp_a
+print light_supply_minus_load_a light_i_vref_a light_i_vddret_a light_i_en_a light_i_ret_a light_i_byp_a
+quit
+.endc
+.end

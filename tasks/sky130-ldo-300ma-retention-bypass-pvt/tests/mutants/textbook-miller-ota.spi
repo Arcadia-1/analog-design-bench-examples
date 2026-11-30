@@ -1,0 +1,89 @@
+* Not a single-defect mutant: the plainest textbook design, kept here as a below-1 case.
+* Miller-compensated PMOS regulator.  Error amplifier: NMOS input pair (32 uA tail) with cascoded PMOS
+* mirror loads and a cascoded NMOS mirror, single-ended output fb.  Pass device: hvt PMOS, 80 mm / 0.5 um,
+* with a 50 pF Miller capacitor from fb to vout and a 6 kohm / 6 kohm poly divider.  A transmission-gate
+* multiplexer connects the pass gate to fb (ON), to vss (BYPASS) or to vdd (OFF, RETENTION); an NMOS switch
+* connects vddret to vout in RETENTION.  The bias branches are not gated by the mode.
+.subckt and_x1 a b vdd vss y
+XPM2 y nand_out vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XPM1 nand_out b vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XPM0 nand_out a vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XNM2 y nand_out vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+XNM1 nstack b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+XNM0 nand_out a nstack vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+.ends and_x1
+
+.subckt and_x8 a b vdd vss y
+XPM2 y nand_out vdd vdd sky130_fd_pr__pfet_01v8_hvt w=16 l=0.45
+XPM1 nand_out b vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XPM0 nand_out a vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XNM2 y nand_out vss vss sky130_fd_pr__nfet_01v8 w=8 l=0.45
+XNM1 nstack b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+XNM0 nand_out a nstack vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+.ends and_x8
+
+.subckt nor_x1 a b vdd vss y
+XPM1 y a pstack vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XPM0 pstack b vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XNM1 y b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+XNM0 y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+.ends nor_x1
+
+.subckt inv_x1 a vdd vss y
+XPM0 y a vdd vdd sky130_fd_pr__pfet_01v8_hvt w=2 l=0.45
+XNM0 y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.45
+.ends inv_x1
+
+.subckt gate_mux vdd vss y byp en fb
+XPM3 byp_b byp vdd vdd sky130_fd_pr__pfet_01v8_hvt w=8 l=0.45
+XPM2 en_b en vdd vdd sky130_fd_pr__pfet_01v8_hvt w=8 l=0.45
+XPM1 y en byp_b vdd sky130_fd_pr__pfet_01v8_hvt w=16 l=0.45
+XPM0 y en_b fb vdd sky130_fd_pr__pfet_01v8_hvt w=16 l=0.45
+XNM3 byp_b byp vss vss sky130_fd_pr__nfet_01v8 w=4 l=0.45
+XNM2 en_b en vss vss sky130_fd_pr__nfet_01v8 w=4 l=0.45
+XNM1 byp_b en_b y vss sky130_fd_pr__nfet_01v8 w=8 l=0.45
+XNM0 fb en y vss sky130_fd_pr__nfet_01v8 w=8 l=0.45
+.ends gate_mux
+
+.subckt cascode_bias vbn vbp vbias vdd vss
+XNM2 vbp vbias vss vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM1 vbn vbn vss vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM0 n4 vbias vss vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XPM2 vbp vbp vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM1 vbn n4 vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM0 n4 n4 vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+.ends cascode_bias
+
+.subckt ldo vss vdd vddret vref ibias en ret byp vout
+* bias: the 5 uA reference is mirrored up to 32 uA (1.27 um diode, 8.1 um mirrors)
+XNB ibias ibias vss vss sky130_fd_pr__nfet_01v8 w=1.27 l=0.45
+XPOL vbn vbp ibias vdd vss cascode_bias
+* mode decode
+XNOR1 byp ret vdd vss run_ok nor_x1
+XAND1 en run_ok vdd vss en_int and_x1
+XINV1 byp vdd vss byp_b inv_x1
+XAND8 ret byp_b vdd vss ret_gate and_x8
+* error amplifier
+XNM0 x vref tail vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM1 y vp tail vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM2 tail ibias vss vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XPM3 n56 x vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM0 x vbp n56 vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM4 n3 y vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM1 y vbp n3 vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM8 n5 x vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM7 a vbp n5 vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM6 n4 y vdd vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XPM5 fb vbp n4 vdd sky130_fd_pr__pfet_01v8_hvt w=24.3 l=0.45
+XNM5 a vbn n6 vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM6 n6 a vss vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM3 fb vbn n80 vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+XNM4 n80 a vss vss sky130_fd_pr__nfet_01v8 w=8.1 l=0.45
+* pass device, divider, Miller capacitor, gate multiplexer and retention switch
+XPM2 vout gate vdd vdd sky130_fd_pr__pfet_01v8_hvt w=20 l=0.5 m=4000 mult=4000
+XR0 vout vp vss sky130_fd_pr__res_high_po w=1.41 l=21.66
+XR1 vp vss vss sky130_fd_pr__res_high_po w=1.41 l=21.66
+C0 fb vout 49.97p
+XMUX vdd vss gate byp en_int fb gate_mux
+XNM7 vddret ret_gate vout vss sky130_fd_pr__nfet_01v8 w=20 l=0.45 m=2000 mult=2000
+.ends ldo

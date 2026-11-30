@@ -1,0 +1,47 @@
+vco tuning response
+include "gf180_vacask_common.lib"
+include "design.lib"
+include "mos_tt.lib"
+include "res_tt.lib"
+include "mimcap_tt.lib"
+include "moscap_tt.lib"
+include "pll_kit.lib"
+include "pll_inductors.lib"
+include "dut.sim"
+model v vsource
+model i isource
+vdda (vdda 0) v dc=3.3
+vddd (vddd 0) v dc=3.3
+ib (0 ibias) i dc=10u
+rib (ibias 0) gf180_default_mod_r r=1G
+xibc (vdda vdda ibias vdda) pfet33 w=10u l=0.5u
+vrst_n (rst_n_s 0) v dc=3.3
+rrst_n (rst_n_s rst_n) gf180_default_mod_r r=1k
+vpll_en (pll_en_s 0) v dc=3.3
+rpll_en (pll_en_s pll_en) gf180_default_mod_r r=1k
+vpll_byp (pll_byp_s 0) v dc=0
+rpll_byp (pll_byp_s pll_byp) gf180_default_mod_r r=1k
+vband (band_s 0) v dc=0
+rband (band_s band) gf180_default_mod_r r=1k
+vcapb0 (capb0_s 0) v dc=0
+rcapb0 (capb0_s capb0) gf180_default_mod_r r=1k
+vcapb1 (capb1_s 0) v dc=0
+rcapb1 (capb1_s capb1) gf180_default_mod_r r=1k
+vcapb2 (capb2_s 0) v dc=0
+rcapb2 (capb2_s capb2) gf180_default_mod_r r=1k
+vcapb3 (capb3_s 0) v dc=0
+rcapb3 (capb3_s capb3) gf180_default_mod_r r=1k
+vcapb4 (capb4_s 0) v dc=3.3
+rcapb4 (capb4_s capb4) gf180_default_mod_r r=1k
+vct (vctrl 0) v type="sine" sinedc=1.65 ampl=0.005 freq=2000000.0
+cla (vcop 0) gf180_default_mod_c c=40f
+clb (vcon 0) gf180_default_mod_c c=40f
+xbias (vdda 0 vddd 0 ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3) bias_gen
+vamv (vdda vdda_v) v dc=0
+vdmv (vddd vddd_v) v dc=0
+xdut (vdda_v 0 vddd_v 0 vctrl vcop vcon rst_n pll_en pll_byp band capb4 capb3 capb2 capb1 capb0 vb0 vb1 vb2 vb3 vtail_mon) vco
+control
+  options temp=27 abstol=1e-9 tran_lteratio=1e6
+  save v(vcop) v(vcon) i(vct)
+  analysis tr tran stop=2.300025e-06 step=3e-11 maxstep=3e-11 noisefmax=6e9 noisefmin=1e6 noisescale=1 noiseseed=1
+endc

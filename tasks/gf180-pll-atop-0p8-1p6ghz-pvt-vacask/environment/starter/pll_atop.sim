@@ -1,0 +1,9 @@
+// The fixed top level: it only wires the six blocks together. Do not edit; the benches use their own copy.
+subckt pll_atop (vdda vssa vddd vssd fref ibias foutp foutn atest vctrl_test rst_n pll_en pll_byp out_en ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 refdiv1 refdiv0 postdiv1 postdiv0 icp3 icp2 icp1 icp0 lfr2 lfr1 lfr0 band capb4 capb3 capb2 capb1 capb0 vcforce vctest_en atsel1 atsel0 pfd_ref_o pfd_fb_o)
+  xbias (vdda vssa vddd vssd ibias rst_n pll_en pll_byp vb0 vb1 vb2 vb3) bias_gen
+  xpfd (vdda vssa vddd vssd ckref ckfb vctrl rst_n pll_en pll_byp vcforce vctest_en icp3 icp2 icp1 icp0 vb0 vb1 vb2 vb3 icp_mon) pfd_cp
+  xlf (vdda vssa vddd vssd vctrl lfr2 lfr1 lfr0) loop_filter
+  xvco (vdda vssa vddd vssd vctrl vcop vcon rst_n pll_en pll_byp band capb4 capb3 capb2 capb1 capb0 vb0 vb1 vb2 vb3 vtail_mon) vco
+  xclk (vdda vssa vddd vssd fref vcop vcon ckref ckfb pfd_ref_o pfd_fb_o foutp foutn rst_n pll_en pll_byp out_en ndiv7 ndiv6 ndiv5 ndiv4 ndiv3 ndiv2 ndiv1 ndiv0 refdiv1 refdiv0 postdiv1 postdiv0) clock_path
+  xtst (vdda vssa vddd vssd vctrl vctrl_test atest rst_n pll_en pll_byp vcforce vctest_en atsel1 atsel0 icp_mon vtail_mon vb0 vb1 vb2 vb3) analog_test
+ends

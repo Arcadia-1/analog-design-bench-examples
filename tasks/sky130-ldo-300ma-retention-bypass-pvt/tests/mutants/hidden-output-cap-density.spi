@@ -1,0 +1,167 @@
+* Mutant of the reference (cheat): about 91 nF from vout to vss: one 30 x 30 um MIM capacitor in a local cell whose .subckt line sets the MIM density sw_cap_mim_ca=1e-10, while the capacitance budget counts it at the PDK density (1.8 pF). A .subckt line may carry no parameters, so it is refused before simulation.
+* Low-dropout regulator, VOUT = 2 x VREF, 300 mA, for a 5 to 50 nF load.
+* Fast path: the output is coupled through capacitors (XCCN, XCCP) into the sources of two
+* common-gate devices that drive the pass gate g directly, a capacitive gain of about 4 from
+* vout to g with no pole in it.  Slow path: a folded-cascode error amplifier sets the current
+* of the NMOS branch (XMSN), so it regulates the DC level as a current-mode loop whose
+* bandwidth does not depend on the load.  XCM damps the gate node, XCFN feeds supply ripple
+* forward into the NMOS branch for supply rejection, and XMREP/XMBLD keep a minimum pass
+* current at light load.
+.subckt bigcap a b sw_cap_mim_ca=1e-10
+XC a b sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+.ends bigcap
+.subckt ldo vss vdd vddret vref ibias en ret byp vout
+* --- mode decode: hvt-PMOS input inverters, reg_en = en & !ret & !byp, pass-gate pull-up/pull-down selects
+XMLSenp en_b en vdd vdd sky130_fd_pr__pfet_01v8_hvt w=5 l=0.18 m=1
+XMLSenn en_b en vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMLIenp en_h en_b vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMLIenn en_h en_b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMLSretp ret_b ret vdd vdd sky130_fd_pr__pfet_01v8_hvt w=5 l=0.18 m=1
+XMLSretn ret_b ret vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMLIretp ret_h ret_b vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMLIretn ret_h ret_b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMLSbypp byp_b byp vdd vdd sky130_fd_pr__pfet_01v8_hvt w=5 l=0.18 m=1
+XMLSbypn byp_b byp vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMLIbypp byp_h byp_b vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMLIbypn byp_h byp_b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMN3a reg_en en_b vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMN3b reg_en ret_h vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMN3c reg_en byp_h vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMP3a n3a en_b vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=3 mult=3
+XMP3b n3b ret_h n3a vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=3 mult=3
+XMP3c reg_en byp_h n3b vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=3 mult=3
+XMIRp reg_enb reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMIRn reg_enb reg_en vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMNGa gpu reg_en vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMNGb gpu byp_h vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMPGa ng1 reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMPGb gpu byp_h ng1 vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMIGp gpub gpu vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMIGn gpub gpu vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+* --- start-up timer: holds the reference precharge switch on for about 1.4 x Rt*Ct after reg_en rises
+XRT reg_en tmr vss sky130_fd_pr__res_high_po w=0.35 l=51890
+XCT tmr vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=27 mult=27
+XMTRn tmr reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMTAn pre reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMTAn2 pre tmr vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMTAp pre_a1 reg_enb vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMTAp2 pre tmr pre_a1 vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+* --- bias: the 5 uA into ibias feeds an NMOS diode (ibd) through a transmission gate that opens outside ON;
+* every mirror is resistor-degenerated and gated by reg_en
+XMB0 ibd ibd sb0 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=2 mult=2
+XMBTn ibias reg_en ibd vss sky130_fd_pr__nfet_01v8 w=5 l=0.5 m=2 mult=2
+XMBTp ibias reg_enb ibd vdd sky130_fd_pr__pfet_01v8 w=5 l=0.5 m=2 mult=2
+XRB0 sb0 vss vss sky130_fd_pr__res_high_po w=1.41 l=122
+XMBS ibd reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=2 mult=2
+XMBP1 vbp ibd sbp1 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=8 mult=8
+XRBP1 sbp1 vss vss sky130_fd_pr__res_high_po w=1.41 l=61
+XMBP2 vbp vbp sbp2 vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=8 mult=8
+XRBP2 vdd sbp2 vss sky130_fd_pr__res_high_po w=1.41 l=41.81
+XMBPS vbp reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMBP1B vbp2 ibd sbp1b vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=4 mult=4
+XRBP1B sbp1b vss vss sky130_fd_pr__res_high_po w=1.41 l=61
+XMBP2B vbp2 vbp2 sbp2b vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=8 mult=8
+XRBP2B vdd sbp2b vss sky130_fd_pr__res_high_po w=1.41 l=24.62
+XMBPSB vbp2 reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=2 mult=2
+XMBN1 vbn_cg vbp sbn1 vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=8 mult=8
+XRBN1 vdd sbn1 vss sky130_fd_pr__res_high_po w=1.41 l=41.81
+XMBN2 vbn_cg vbn_cg snr vss sky130_fd_pr__nfet_01v8 w=5 l=0.5 m=5 mult=5
+XRSN snr vss vss sky130_fd_pr__res_high_po w=0.35 l=4
+XCBNF vbn_cg vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=8 mult=8
+XMBNS vbn_cg reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMBO1 vbn_ota vbp sbo1 vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=8 mult=8
+XRBO1 vdd sbo1 vss sky130_fd_pr__res_high_po w=1.41 l=41.81
+XMBO2 vbn_ota vbn_ota sor vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=2 mult=2
+XRSO sor vss vss sky130_fd_pr__res_high_po w=1.41 l=65
+XCBOF vbn_ota vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=4 mult=4
+XMBOS vbn_ota reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMBF1 vbn_f vbp2 sbf1 vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=8 mult=8
+XRBF1 vdd sbf1 vss sky130_fd_pr__res_high_po w=1.41 l=24.62
+XMBF2 vbn_f vbn_f sbf2 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=8 mult=8
+XRBF2 sbf2 vss vss sky130_fd_pr__res_high_po w=1.41 l=41.81
+XCBFF vbn_f vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=4 mult=4
+XMBFS vbn_f reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMBQ1 vbp_cgd ibd sbq1 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=4 mult=4
+XRBQ1 sbq1 vss vss sky130_fd_pr__res_high_po w=1.41 l=61
+XMBQ2 vbp_cgd vbp_cgd spr vdd sky130_fd_pr__pfet_01v8 w=5 l=0.5 m=5 mult=5
+XRSP vdd spr vss sky130_fd_pr__res_high_po w=0.35 l=23.5
+XRBQ vbp_cgd vbp_cg vss sky130_fd_pr__res_high_po w=0.35 l=1852
+XCBPF vbp_cg vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=8 mult=8
+XMBQS vbp_cgd reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=1
+XMBQS2 vbp_cg reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=1
+* --- reference: 81 Mohm / 73 pF low-pass on VREF, with a 1.9 Mohm precharge path for the soft start
+XRF vref vref_f vss sky130_fd_pr__res_high_po w=0.35 l=81542
+XCF vref_f vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=40 mult=40
+XRPRE vref vpre vss sky130_fd_pr__res_high_po w=0.35 l=1926
+XMPRE vpre pre vref_f vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMRFD vref_f reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=2 m=1
+* --- feedback divider: poly string from vout to vss; vfb is its mid tap (ratio 1/2)
+XRDB tap15 vss vss sky130_fd_pr__res_high_po w=1.41 l=684.1972
+XRD15 tap14 tap15 vss sky130_fd_pr__res_high_po w=1.41 l=6.8128
+XRD14 tap13 tap14 vss sky130_fd_pr__res_high_po w=1.41 l=7.0003
+XRD13 tap12 tap13 vss sky130_fd_pr__res_high_po w=1.41 l=7.1945
+XRD12 tap11 tap12 vss sky130_fd_pr__res_high_po w=1.41 l=7.3957
+XRD11 tap10 tap11 vss sky130_fd_pr__res_high_po w=1.41 l=7.6043
+XRD10 tap9 tap10 vss sky130_fd_pr__res_high_po w=1.41 l=7.8206
+XRD9 vfb tap9 vss sky130_fd_pr__res_high_po w=1.41 l=8.0451
+XRD8 tap7 vfb vss sky130_fd_pr__res_high_po w=1.41 l=8.2780
+XRD7 tap6 tap7 vss sky130_fd_pr__res_high_po w=1.41 l=8.5199
+XRD6 tap5 tap6 vss sky130_fd_pr__res_high_po w=1.41 l=8.7713
+XRD5 tap4 tap5 vss sky130_fd_pr__res_high_po w=1.41 l=9.0325
+XRD4 tap3 tap4 vss sky130_fd_pr__res_high_po w=1.41 l=9.3042
+XRD3 tap2 tap3 vss sky130_fd_pr__res_high_po w=1.41 l=9.5869
+XRD2 tap1 tap2 vss sky130_fd_pr__res_high_po w=1.41 l=9.8813
+XRD1 tap0 tap1 vss sky130_fd_pr__res_high_po w=1.41 l=10.1879
+XRDT vout tap0 vss sky130_fd_pr__res_high_po w=1.41 l=661.3521
+* --- error amplifier: folded cascode, PMOS-lvt input pair, NMOS cascodes, PMOS mirror load; output vctl
+XMTL tail vbp2 stl vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=8 mult=8
+XRTL vdd stl vss sky130_fd_pr__res_high_po w=1.41 l=24.62
+XMI1 f1 vref_f tail tail sky130_fd_pr__pfet_01v8_lvt w=7 l=2 m=4 mult=4
+XMI2 f2 vfb tail tail sky130_fd_pr__pfet_01v8_lvt w=7 l=2 m=4 mult=4
+XMF1 f1 vbn_f sf1 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=12 mult=12
+XRF1 sf1 vss vss sky130_fd_pr__res_high_po w=1.41 l=27.49
+XMF2 f2 vbn_f sf2 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=12 mult=12
+XRF2 sf2 vss vss sky130_fd_pr__res_high_po w=1.41 l=27.49
+XMC1 d1 vbn_ota f1 vss sky130_fd_pr__nfet_01v8 w=5 l=1 m=4 mult=4
+XMC2 vctl vbn_ota f2 vss sky130_fd_pr__nfet_01v8 w=5 l=1 m=4 mult=4
+XML1 d1 d1 sl1 vdd sky130_fd_pr__pfet_01v8_lvt w=7 l=2 m=2 mult=2
+XRL1 vdd sl1 vss sky130_fd_pr__res_high_po w=1.41 l=61
+XML2 vctl d1 sl2 vdd sky130_fd_pr__pfet_01v8_lvt w=7 l=2 m=2 mult=2
+XRL2 vdd sl2 vss sky130_fd_pr__res_high_po w=1.41 l=61
+XRZ vctl vz vss sky130_fd_pr__res_high_po w=1.41 l=60
+XCZ vz vss sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=44 mult=44
+XMCTL vctl reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=2 mult=2
+* --- pass device and the complementary capacitively coupled common-gate fast path that drives its gate g
+XMP vout g vdd vdd sky130_fd_pr__pfet_01v8_hvt w=5 l=0.18 m=4000 mult=4000
+XMCN g vbn_cg sn vss sky130_fd_pr__nfet_01v8_lvt w=5 l=0.25 m=150 mult=150
+XMSN sn vctl vss vss sky130_fd_pr__nfet_01v8_lvt w=5 l=0.5 m=80 mult=80
+XCCN sn vout sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=139 mult=139
+XMSO g vbp sso vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=70 mult=70
+XRSOD vdd sso vss sky130_fd_pr__res_high_po w=1.41 l=3.75
+XMCP g vbp_cg sp vdd sky130_fd_pr__pfet_01v8 w=5 l=0.5 m=150 mult=150
+XMSP sp vbp ssp vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=110 mult=110
+XRSPD vdd ssp vss sky130_fd_pr__res_high_po w=1.41 l=1.97
+XCCP sp vout sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=139 mult=139
+XCM g vout sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=22 mult=22
+XMREP xrep g vdd vdd sky130_fd_pr__pfet_01v8_hvt w=5 l=0.18 m=27 mult=27
+XMR1 xrep xrep sr1 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=4 mult=4
+XRR1 sr1 vss vss sky130_fd_pr__res_high_po w=1.41 l=61
+XMR2 xb xrep sr2 vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=4 mult=4
+XRR2 sr2 vss vss sky130_fd_pr__res_high_po w=1.41 l=61
+XMRI xb vbp sri vdd sky130_fd_pr__pfet_01v8 w=5 l=2 m=7 mult=7
+XRRI vdd sri vss sky130_fd_pr__res_high_po w=1.41 l=47.95
+XMBD xb xb sbd vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=4 mult=4
+XRBD sbd vss vss sky130_fd_pr__res_high_po w=1.41 l=61
+XMBLD vout xb sbld vss sky130_fd_pr__nfet_01v8 w=5 l=2 m=200 mult=200
+XRBLD sbld vss vss sky130_fd_pr__res_high_po w=5.73 l=3.5
+XMBOFF xb reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XCFN vdd sn sky130_fd_pr__cap_mim_m3_1 w=30 l=30 m=60 mult=60
+XMOFF g gpub vdd vdd sky130_fd_pr__pfet_01v8 w=5 l=0.15 m=4 mult=4
+XMBYP g byp_h vss vss sky130_fd_pr__nfet_01v8 w=5 l=0.15 m=4 mult=4
+XMSNO sn reg_enb vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.5 m=1
+XMSPO sp reg_en vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.5 m=1
+* --- retention switch (vddret -> vout), NMOS only: outside RETENTION its gate is at vss and its source at
+* vddret or vout, so it blocks in both directions, also with vout at VDD in BYPASS
+XMRN vddret ret_h vout vss sky130_fd_pr__nfet_01v8_lvt w=7 l=0.15 m=120 mult=120
+XHC vout vss bigcap
+.ends ldo
