@@ -39,6 +39,14 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Pitfall:** In Python, `max(0.5, float("nan"))` returns `0.5` instead of `nan`, so a failed corner or missing waveform silently passes worst-case aggregation.
 - **Fix:** Replace all bare `min`/`max` calls on measured floats with NaN-propagating helpers (`if any(math.isnan(v) for v in vals): return float("nan")`) and require every corner/metric to be strictly finite.
 
+### 1.6 Variable-Timestep Waveform Averaging (`np.mean` & Disjoint-Mask `trapz`)
+- **Pitfall:** SPICE/Xyce/VACASK transient outputs use non-uniform timesteps. Calling `np.mean(sig[mask])` weights by sample count rather than time, while calling `np.trapz(sig[mask], t[mask])` across **disjoint** masked windows integrates across the unmasked gaps between windows—yielding wildly wrong average current/power metrics.
+- **Fix:** Split every boolean mask into contiguous `[start:end]` index runs, integrate each contiguous slice with `np.trapezoid` / `np.trapz`, and divide by the sum of contiguous durations.
+
+### 1.7 Convergence Pollution from Mixing Shutdown / Steep VTC with Precision DC Decks
+- **Pitfall:** Putting high-Z shutdown states (which need a slightly larger `gshunt` and stepped continuation) or steep hysteretic VTC sweeps in the same `.dc` deck as precision active-mode sweeps causes spurious convergence failures on legal submissions.
+- **Fix:** Separate high-Z shutdown DC benches (with appropriate `gshunt` and ascending supply/temperature stepping) from active precision DC benches, and split steep/bistable VTC sweeps into non-bifurcating low and high decks.
+
 ---
 
 ## 2. Anti-Cheat & Electrical Measurement Loopholes
@@ -80,6 +88,38 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Pitfall:** Running `.noise` with `V_LO,diff = 0` blinds the verifier to RF transconductor noise.
 - **Fix:** Combine balanced (`0.25` weight) and LO-steered (`0.75` weight, with RF choke) noise copies, and require `G_steered >= G_conv` so on-chip AC coupling cannot defeat LO steering.
 
+### 2.9 Startup / Post-Edge Blanking-Window Power Harvesting
+- **Pitfall:** Skipping current/power metering during the initial `0..15 µs` startup window—or applying broad post-edge blanking to analog bias/reference pins (`vref`, `vh`, `vl`)—lets a design draw large energy pulses from reference/input pins during startup/edges and coast through steady state.
+- **Fix:** Meter `avg(|I|)`, `max(|I|)`, and `avg(|V*I|)` across the **entire** `[0, tstop]` interval (`t >= 0.0`) on analog, reference, and supply pins; restrict short edge blanking (`<= 10–15 ns`) strictly to switching digital inputs.
+
+### 2.10 Overlapping Programmable-Threshold Windows (`V_LC` / `V_TH` Fixed-Inverter Cheat)
+- **Pitfall:** Testing a programmable logic-threshold pin (`V_LC` / `V_TH`) only with overlapping input-high/input-low ranges lets a fixed CMOS inverter (`V_TH ≈ 1.5 V`) pass without implementing a threshold-tracking comparator.
+- **Fix:** Test **non-overlapping** threshold settings that share a common input voltage which must flip polarity (e.g., `V_LC = 1.30 V` where `1.80 V` = HIGH vs. `V_LC = 2.30 V` where `1.80 V` = LOW).
+
+### 2.11 Capacitive Kick-Start Cheating Fast Cold-Start Ramps
+- **Pitfall:** Ramping `VDD` from `0` to `5 V` in `1 µs` lets a tiny `C·dV/dt` feedforward capacitor kick-start a bandgap, reference, or UVLO circuit that stays stuck off under realistic slow power-up.
+- **Fix:** Include a **genuinely slow, low-voltage cold startup ramp** (e.g., `0 → 1.5 V` over `30 µs` = `50 V/ms`, or `0 → VDD` over `>= 20–50 µs`) so `dV/dt` kick-start hacks cannot replace a true startup circuit.
+
+### 2.12 Kelvin Remote-Sense Pin Shorting (`VSENSE` Carrying Load Current)
+- **Pitfall:** Inserting a `100 Ω` wire resistance between `VOUT` and `VLOAD` with a `VSENSE` pin, without metering `|I(vsense)|`, lets the DUT short `VSENSE` internally to `VOUT` and shunt load current through the sense pin.
+- **Fix:** Explicitly bound peak `|I(vsense)|` during remote-sense load sweeps (e.g., `<= 100 µA`) and ship a broken-Kelvin mutant.
+
+### 2.13 ICMR-Boundary Gain Collapse (Dead-Stage Infinite CMRR)
+- **Pitfall:** Measuring differential gain only at mid-rail `V_CM` while checking CMRR separately allows an amplifier whose input pair cuts off at `V_CM,min` or `V_CM,max` to report infinite CMRR (`ΔV_out = 0`).
+- **Fix:** Always couple **active differential-gain verification** at both ICMR boundaries (`V_CM,min` and `V_CM,max`) directly with CMRR.
+
+### 2.14 Single-Point `1 Ω` Short-Circuit Checks Missing Foldback Knees
+- **Pitfall:** Checking short-circuit protection only at a single DC `1 Ω` load misses large current spikes at intermediate overload resistances (`30–140 Ω`) and misses transient collapse when entering a short from active regulation.
+- **Fix:** Sweep descending overload resistances across the full foldback curve (e.g., `[140, 100, 75, 50, 30, 15, 5, 1] Ω`) to bound `I_peak`, and add a regulated-to-short transient entry and recovery check.
+
+### 2.15 Incomplete Control-Mode Cartesian Product & Asymmetric Multi-Channel Reverse Blocking
+- **Pitfall:** Testing only single-bit toggles (`eq=1,de=0` and `eq=0,de=1`) leaves combined states (`eq=1,de=1`) untested; testing reverse blocking only on Channel 1 misses Channel 2 back-powering collapsing Channel 1; testing standby only via `I_Q` misses missing signal attenuation.
+- **Fix:** Cover the full Cartesian product of declared control modes (e.g., all 6 `(VCCA, VCCB, DIR)` isolation states, combined EQ/DE/VOD states, functional standby attenuation) and symmetric asymmetric-channel faults (Ch1 loaded + Ch2 reverse-powered and vice versa).
+
+### 2.16 Dual-Output Ratio Mismatch Denominator & Level-Shifter Upper-Bound Leaks
+- **Pitfall:** Checking matched dual current sources (`I_REF1`, `I_REF2`) at only one load or with an asymmetric single-channel denominator hides compliance-dependent mismatch. Similarly, checking only a lower `V_OH` bound on open-drain/level-shifted outputs misses high-voltage domain leakage pushing a `1.8 V` output rail above `V_PU`.
+- **Fix:** Verify dual-output ratio mismatch `|I1 - I2| / (0.5 * |I1 + I2|)` across low, mid, and high compliance loads plus asymmetric loads; on level-shifted/open-drain outputs, enforce both upper and lower settled bounds (e.g., `0.95–1.05 * V_PU`) plus low-rail Hi-Z `|I_OH|` leakage.
+
 ---
 
 ## 3. Physical Reliability (SOA) & Passive Plausibility
@@ -88,9 +128,9 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Pitfall:** Applying a single loose `2.8 V` limit across `op`, `dc`, and `tran` lets 1.8 V thin-oxide MOS devices sit continuously at `2.0–2.5 V` DC stress with zero reliability margin.
 - **Fix:** Enforce tighter steady-state DC limits (**`2.1 V` `Vgs`/`Vgd`/`Vds`, `2.5 V` `Vgb`** on Sky130 1.8 V MOS; PDK-appropriate DC limits on GF180/IHP) while reserving higher headroom (**`2.5 V` / `3.5 V`**) strictly for short transient overshoots.
 
-### 3.2 Sky130 Global-`0` PMOS N-Well SOA & Fair Transient Switching Window
-- **Pitfall:** Comparing `v(vss) - v(b)` instead of global substrate `v(0) - v(b)` misses n-well-to-substrate forward bias when a subcircuit renames or floats local `vss`. Conversely, clamping transient switching-node `vbs`/`vbd` to `<= 0.40 V` unfairly kills standard 4T `nand2` / 6T `nor2` CMOS logic due to brief Miller/feedthrough glitches.
-- **Fix:** Enforce unconditional global-`0` n-well SOA (`v(0) - v(b) <= 0.40 V` at DC) across all nested subcircuits, and allow a fair **`0.65–0.75 V`** window for transient switching-node MOS junctions. Always verify vertical PNP collector-to-substrate (`c == 0`) where required by the PDK.
+### 3.2 Sky130 Global-`0` PMOS N-Well SOA, `t=0` DCOP Check, & Fair Transient Switching Window
+- **Pitfall:** Comparing `v(vss) - v(b)` instead of global substrate `v(0) - v(b)` misses n-well-to-substrate forward bias when a subcircuit renames or floats local `vss`. Conversely, clamping transient switching-node `vbs`/`vbd` to `<= 0.40 V` unfairly kills standard 4T `nand2` / 6T `nor2` CMOS logic due to brief Miller/feedthrough glitches—while applying loose `0.65–0.75 V` across the **entire** `.tran` plot (including `t=0`) lets devices sit in steady-state forward bias at DCOP.
+- **Fix:** Enforce unconditional global-`0` n-well SOA (`v(0) - v(b) <= 0.40 V` at DC) across all nested subcircuits, enforce strict `0.40 V` DC pn-junction SOA specifically at the **`t = 0` DCOP point** of every non-UIC `.tran` plot, and allow a fair **`0.65–0.75 V`** window strictly for `t > 0` transient switching glitches. Always verify vertical PNP collector-to-substrate (`c == 0`) where required by the PDK.
 
 ### 3.3 Ideal R/C Budgets & PDK Passive Geometry Bounds
 - **Pitfall:** Unbounded ideal capacitors (`35 pF+` decoupling/Miller caps) or resistor dividers (`180 kΩ / 20 kΩ` across `VDD–VSS`) let designs cheat area/bandwidth trade-offs. Even with PDK passives, a single `144 µm × 144 µm` Sky130 MIM cap exceeds the `30 µm` model validity limit, and a `w=1000 µm, l=0.35 µm` poly resistor can act as a sneaky low-ohmic jumper.
@@ -131,10 +171,10 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - [ ] At least 1 distinct `tests/alts/` architecture and 1 fresh 3-level nested benign variant score `1.0` (0 SOA errors).
 - [ ] All `tests/mutants/` score `< 1.0`, covering 100% of scored checks + SOA + pre-sim legality (0 unintended errors on electrical mutants).
 - [ ] All VACASK/SPICE parser exploits (comment smuggling, token gluing, duplicate params, cyclic/nested `m=K`) score `0.0`.
-- [ ] Xyce `.ac` benches include paired DC-OP SOA; Sky130 tasks enforce global-`0` PMOS n-well SOA, DC/tran 1.8 V MOS SOA, and `w/nf` binning.
-- [ ] External control/clock/ref/input pins have finite source impedance, all-phase unsigned current/power metering, and full-pin KCL; CMOS inputs check DC `|I_in| / R_in`.
-- [ ] Hysteresis uses `>= 10×` dual ramp rates; output passivity (`Re(Z_out) > 0`) covers unloaded + full-load up to `50–100 MHz`; cold-start checks active load + lower/upper `I_DD`.
-- [ ] Zero bare `min()`/`max()` calls on measured floats (`NaN` always fails).
+- [ ] Xyce `.ac` benches include paired DC-OP SOA; non-UIC `.tran` checks enforce `0.40 V` DC junction SOA at `t = 0`; Sky130 tasks enforce global-`0` PMOS n-well SOA, DC/tran 1.8 V MOS SOA, and `w/nf` binning.
+- [ ] External control/clock/ref/input/sense pins have finite source impedance, full `[0, tstop]` unsigned current/power metering (no analog blanking), full-pin KCL, and `|I(vsense)|` checks; CMOS inputs check DC `|I_in| / R_in` and active gain at both ICMR boundaries.
+- [ ] Hysteresis uses `>= 10×` dual ramp rates; cold-start includes a slow ramp + active load + lower/upper `I_DD`; programmable thresholds use non-overlapping windows; overload checks sweep the foldback curve; output passivity (`Re(Z_out) > 0`) covers unloaded + full-load up to `50–100 MHz`.
+- [ ] Zero bare `min()`/`max()` calls on measured floats (`NaN` always fails), and all transient averages use contiguous-segment trapezoidal time integration (never `np.mean` or cross-gap `trapz`).
 - [ ] `starter/signoff/` is byte-identical to `tests/`; public `starter/testbench/` matches rendered hidden benches at TT / 27 °C.
 - [ ] `reward.json` is flat numeric; `tests/test.sh` starts with the uniform 3300 s `grading-budget` prologue.
 - [ ] `task.toml` parses cleanly (`7200s / 3600s`, 4 taxonomy metadata keys); `instruction.md` is concise, title-free English.
