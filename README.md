@@ -3,7 +3,7 @@
 Four example harbor tasks, each a model for writing a new Analog Design Bench task. 
 An agent designs an analog circuit in `/app/circuit.spi` (or `/app/circuit.sim` for VACASK); a hidden verifier scores it. 
 Each task directory is self-contained. 
-The rules are in [`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md).
+The rules are in [`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md); common bugs and anti-cheat lessons are in [`TASK_PITFALLS_GUIDE.md`](TASK_PITFALLS_GUIDE.md).
 
 | Task | PDK | Simulator |
 | --- | --- | --- |
