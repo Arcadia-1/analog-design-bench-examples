@@ -8,11 +8,6 @@ RUN rm -f /app/Dockerfile \
     && cp "$IHP_PDK_ROOT/libs.tech/ngspice/.spiceinit" /app/.spiceinit \
     && cp "$IHP_PDK_ROOT/libs.tech/ngspice/.spiceinit" /app/testbench/.spiceinit \
     && chmod 0755 /app/signoff/check_circuit.py /app/signoff/run_bench.py \
-    && find /app \( -name '.DS_Store' -o -name '._*' \) -delete \
-    && git init /app \
-    && git -C /app config user.email analog-arena@example.invalid \
-    && git -C /app config user.name analog-arena \
-    && git -C /app add . \
-    && git -C /app commit -m 'Initialize Analog Arena starter' \
+    && find /app \( -name '.DS_Store' -o -name '._*' -o -name '__pycache__' \) -prune -exec rm -rf {} + \
     && chown -R agent:agent /app
 CMD ["bash"]
