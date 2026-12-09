@@ -48,11 +48,12 @@ AUDIT CHECKLIST BY LEVEL:
 
 [ALL LEVELS — L1, L2, L3]
 1. Harbor 1.3 & Packaging Hygiene:
-   - `task.toml` parses cleanly (`schema_version = "1.3"`, `[metadata]` has ONLY the 4 taxonomy keys, `agent.timeout_sec = 7200.0`, `verifier.timeout_sec = 3600.0`, `environment_mode = "separate"`, `network_mode = "no-network"`).
-   - `instruction.md` is concise, title-free English (35–65 words, no `# Title`, exact subcircuit name & deliverable path).
+   - `task.toml` parses cleanly (`schema_version = "1.3"`, `[metadata]` has ONLY the 4 taxonomy keys, clean `First Last` `[task].authors`, `agent.timeout_sec = 7200.0`, `verifier.timeout_sec = 3600.0`, `environment_mode = "separate"`, `network_mode = "no-network"`).
+   - `instruction.md` is concise, title-free English (35–65 words, no `# Title`, no CJK, exact subcircuit name & deliverable path).
+   - `environment/starter/spec/README.md` line 1 is the canonical single-source-of-truth H1 title `# <Circuit Name> (<PDK>, <Simulator>)` (Title Case, `<PDK>` in `{Sky130, GF180MCU, IHP SG13G2}`, `<Simulator>` in `{ngspice, Xyce, VACASK}`, no commercial part numbers, task IDs, or `: specification` / `— Engineering` suffixes).
    - `tests/test.sh` starts with the uniform 3300 s grading-budget prologue; verifier outputs flat numeric-only `/logs/verifier/reward.json` (detailed checks in `checks.json`).
    - Shared `environment/starter/signoff/` files are byte-identical to `tests/`; public TT testbenches match rendered hidden benches (same source impedance, loads, conditions).
-   - Offline Dockerfiles (no build-time network fetches), synced base images, zero `__pycache__` / `.pyc` / temporary files.
+   - Offline Dockerfiles (no build-time network fetches, no legacy `git init /app`, no `tests/alts/` or `tests/mutants/` copied into `tests/Dockerfile`), synced base images, zero `__pycache__` / `.pyc` / temporary files.
 2. Static Anti-Cheat, SOA & Parser Audit (check every item in TASK_PITFALLS_GUIDE.md):
    - VACASK single-pass space-preserving comment stripping + residual `/* */` rejection; nested subcircuit 3-color cycle detection (`depth <= 32`), `m=K` propagation, duplicate-parameter rejection.
    - Xyce `.ac` benches paired with stepped DC-OP SOA; non-UIC `.tran` `t = 0` strict `0.40 V` DC junction SOA; Sky130 global-`0` PMOS n-well SOA, DC (`2.1 V`) vs. transient (`2.5 V`) 1.8 V MOS SOA, `w/nf` per-finger binning, and R/C passive budgets / PDK geometry bounds.

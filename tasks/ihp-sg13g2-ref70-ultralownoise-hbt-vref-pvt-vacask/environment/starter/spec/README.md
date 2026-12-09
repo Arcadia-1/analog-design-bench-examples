@@ -1,4 +1,4 @@
-# Ultra-Low-Noise Curvature-Compensated SiGe HBT Bandgap Voltage Reference (1.250 V)
+# 1.250 V Ultra-Low-Noise Curvature-Compensated SiGe HBT Bandgap Reference (IHP SG13G2, VACASK)
 
 ## Overview & Pin Interface
 

@@ -1,4 +1,4 @@
-# Fully differential op amp with common-mode feedback: specification
+# Fully Differential Op-Amp with Common-Mode Feedback (Sky130, ngspice)
 
 This file is the complete public contract and the only place the limits are stated. SKY130 netlist syntax is in
 `/opt/analog-arena/SKY130_NETLIST_GUIDE.md`.
