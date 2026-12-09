@@ -124,6 +124,8 @@ tasks.
 - `runner.py`, `test_runner.py`, a separate signoff/scoring executable, a raw/CSV/JSON handoff between separate verifier programs, and a private `tests/verifier.toml` are forbidden. Put task constants in the single verifier and keep publicly meaningful limits aligned with `instruction.md`. `utils.py` may contain only shared, task-agnostic execution and result-writing helpers.
 - `instruction.md` is a concise, title-free English ticket (35–65 words, no `#` headings): the goal, the deliverable and its path, the exact top-level subcircuit signature, and where the specification and local checks live. A few lines, not a full datasheet.
 - `environment/starter/spec/README.md` is the single source of truth for the human-readable task title: its first line must be `# <Circuit Name> (<PDK>, <Simulator>)` in Title Case, using a concise engineering name with `<PDK>` in `{Sky130, GF180MCU, IHP SG13G2}` and `<Simulator>` in `{ngspice, Xyce, VACASK}` (no commercial part numbers, task IDs, `Specification:` prefixes, or `: specification` / `— Engineering` suffixes). Do not duplicate display titles in `instruction.md` or `task.toml`.
+- Keep new task specifications vendor- and commercial-part-number-neutral: describe circuit architecture, electrical behavior, and limits directly without citing commercial IC part numbers in `task.toml` or `spec/README.md`.
+- Keep `spec/` lean: avoid duplicating generic PDK/simulator syntax guides (`netlist-guide.md`) or repeating the `.subckt` signature across multiple `spec/*.md` files when the pinned base image already ships a shared netlist guide (e.g., `/opt/analog-arena/SKY130_NETLIST_GUIDE.md`).
 - The detailed public specification (interface, operating conditions, limits, measurement definitions, permitted abstractions) lives in specification documents shipped to the agent, for example `environment/starter/spec/*.md`. Each rule the grader enforces must appear in the instruction or in these documents, in exactly one place.
 - `task_spec.toml`, duplicated copies of the specification, and instruction generators are forbidden.
 - Public wording must distinguish complete coverage from representative coverage and must state material test abstractions or exclusions.
@@ -139,7 +141,7 @@ artifacts = ["/app/circuit.spi"]
 
 [task]
 name = "analog-arena/<task-id>"
-description = "<one sentence>"
+description = "<one concise sentence (~120–240 chars), no metric walls or commercial part numbers>"
 authors = [{ name = "<author>" }]
 
 [metadata]
