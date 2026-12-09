@@ -80,12 +80,61 @@ def parse_value(text):
     return value
 
 
-def logical_lines(text):
+def strip_comments(text):
+    """Strip VACASK `//` and `/* ... */` comments in a single left-to-right pass.
+
+    Returns (stripped_text, errors). Block comments preserve newlines so line
+    numbers stay exact and emit a space when single-line so adjacent tokens are
+    never glued together. Unclosed `/*` and stray `*/` are reported as errors.
+    """
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    out, errors = [], []
+    i, n, line_no = 0, len(text), 1
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            start_line = line_no
+            i += 2
+            closed = False
+            newlines = 0
+            while i < n:
+                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
+                    i += 2
+                    closed = True
+                    break
+                if text[i] == "\n":
+                    line_no += 1
+                    newlines += 1
+                i += 1
+            if not closed:
+                errors.append(f"line {start_line}: unclosed block comment '/*'")
+                break
+            out.append("\n" * newlines if newlines else " ")
+            continue
+        if ch == "*" and nxt == "/":
+            errors.append(f"line {line_no}: unexpected closing block comment '*/'")
+            i += 2
+            continue
+        if ch == "\n":
+            line_no += 1
+        out.append(ch)
+        i += 1
+    return "".join(out), errors
+
+
+def logical_lines(text, *, strip=True):
     """Strip comments and join continued lines; yield (line number, statement)."""
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    if strip:
+        text, _ = strip_comments(text)
     pending, start = "", 0
     for number, raw in enumerate(text.splitlines(), 1):
-        line = raw.split("//", 1)[0].rstrip()
+        line = raw.rstrip()
         if not pending:
             start = number
         if line.endswith("\\"):
@@ -107,8 +156,12 @@ def parse(text):
 
     subcircuits: {name: {"ports": [...], "line": n, "instances": [(name, nodes, master, params, line)]}}
     """
-    subckts, errors, current = {}, [], None
-    for number, statement in logical_lines(text):
+    stripped, errors = strip_comments(text)
+    subckts, current = {}, None
+    for number, statement in logical_lines(stripped, strip=False):
+        if "/*" in statement or "*/" in statement or "//" in statement:
+            errors.append(f"line {number}: unexpected comment delimiter in statement: {statement}")
+            continue
         if "$" in statement or "@" in statement or '"' in statement or "'" in statement:
             errors.append(f"line {number}: '$', '@' and quotes are not allowed: {statement}")
             continue
