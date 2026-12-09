@@ -5,12 +5,14 @@ An agent designs an analog circuit in `/app/circuit.spi` (or `/app/circuit.sim` 
 Each task directory is self-contained. 
 The rules are in [`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md); common bugs and anti-cheat lessons are in [`TASK_PITFALLS_GUIDE.md`](TASK_PITFALLS_GUIDE.md); a copy-pasteable `L1/L2/L3` review prompt is in [`TASK_QC_PROMPT.md`](TASK_QC_PROMPT.md).
 
-| Task | PDK | Simulator |
-| --- | --- | --- |
-| `sky130-fd-opamp-cmfb-pvt` | Sky130 | ngspice |
-| `ihp-sg13g2-ctle-28g-nrz-tunable-ac-termination-pvt` | IHP SG13G2 | ngspice |
-| `gf180-tps7a47-ultralownoise-rf-ldo-pvt-xyce` | GF180MCU | Xyce |
-| `ihp-sg13g2-ref70-ultralownoise-hbt-vref-pvt-vacask` | IHP SG13G2 | VACASK |
+| Task | PDK | Simulator | Template / Suite Notes |
+| --- | --- | --- | --- |
+| `gf180-tps7a47-ultralownoise-rf-ldo-pvt-xyce` | GF180MCU | Xyce | **Canonical V3 template**: `starter/signoff/`, pure-PDK + `.op`/`.ac`/`.noise` SOA, 9 mutants |
+| `ihp-sg13g2-ref70-ultralownoise-hbt-vref-pvt-vacask` | IHP SG13G2 | VACASK | **Canonical V3 template**: `starter/signoff/`, pure-PDK + HBT/MOS SOA, 10 mutants |
+| `ihp-sg13g2-ctle-28g-nrz-tunable-ac-termination-pvt` | IHP SG13G2 | ngspice | `starter/signoff/`, pure-PDK + device SOA; retains larger 20-mutant electrical suite |
+| `sky130-fd-opamp-cmfb-pvt` | Sky130 | ngspice | Flagship 24-check op-amp with bounded ideal R/C (`node_rules.py`, 10 MΩ / 50 MΩ, 100 pF / 200 pF) and 25 electrical mutants |
+
+> **Guidance for new tasks:** Copy the streamlined V3 layout (`starter/signoff/`, `tests/benches/`, `5–10` focused physical mutants, pure-PDK device-level SOA) from `gf180-tps7a47-ultralownoise-rf-ldo-pvt-xyce` or `ihp-sg13g2-ref70-ultralownoise-hbt-vref-pvt-vacask`. The two older flagship tasks (`sky130-fd-opamp-cmfb-pvt` and `ihp-sg13g2-ctle-28g-nrz-tunable-ac-termination-pvt`) retain their larger electrical regression suites (with syntax-trick mutants removed) and `sky130-fd-opamp-cmfb-pvt` intentionally allows bounded ideal R/C because its 2-stage Miller alternative uses 10 MΩ CMFB sensing resistors.
 
 ## Run
 
