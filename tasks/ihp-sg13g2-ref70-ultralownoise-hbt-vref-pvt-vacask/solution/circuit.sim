@@ -1,0 +1,159 @@
+// Reference Solution: 1.250 V Ultra-Low-Noise Curvature-Compensated SiGe HBT Bandgap Voltage Reference
+// Architecture:
+//   - Malcovati curvature-compensated current-mode npn13G2 (nx=1, 8 + ZTC Q3, rnl1/rnl2) bandgap core
+//   - Low-1/f-noise folded-cascode core OTA + dual-node startup (pg & pgc)
+//   - RC noise filter (r_nr + external C_NR = 100 nF) + zero-leakage NR-sensed startup precharge
+//   - Ultra-low-noise HV-NMOS folded-cascode Class-AB output buffer with SiGe HBT common-base
+//     vss-referenced Ahuja cascode-Miller + fast LHP-zero compensation (0 pF .. 1 uF zero-ESR stable)
+//   - Full active-high EN shutdown clamps (< 10 nA shutdown IQ, < 1 mV Vout)
+subckt voltage_ref (vin vss vout nr en)
+  // 1. Enable / Shutdown Logic
+  xinv1p (enb en vin vin) sg13_hv_pmos w=1u l=0.5u
+  xinv1n (enb en vss vss) sg13_hv_nmos w=1u l=0.5u
+  xinv2p (eni enb vin vin) sg13_hv_pmos w=1u l=0.5u
+  xinv2n (eni enb vss vss) sg13_hv_nmos w=1u l=0.5u
+
+  // 2. Auxiliary Bias (~3 uA) & Shutdown Clamps
+  xpb    (pb pb vin vin) sg13_hv_pmos w=4u l=2u
+  rb     (pb nb vss) rhigh w=0.5u l=260u
+  xsb    (nb eni vss vss) sg13_hv_nmos w=4u l=0.5u
+  xpbo   (pb eni vin vin) sg13_hv_pmos w=2u l=0.5u
+
+  xp_ref (nref pb vin vin) sg13_hv_pmos w=4u l=2u
+  xn_ref (nref nref vss vss) sg13_hv_nmos w=8u l=8u
+  xp_nc  (ncas pb vin vin) sg13_hv_pmos w=4u l=2u
+  xn_nc  (ncas ncas vss vss) sg13_hv_nmos w=1.0u l=8u
+
+  xsd_pg  (pg eni vin vin) sg13_hv_pmos w=2u l=0.5u
+  xsd_pgc (pgc eni vin vin) sg13_hv_pmos w=2u l=0.5u
+  xsd_nr  (nr enb vss vss) sg13_hv_nmos w=8u l=0.5u
+  xsd_vbg (vbg enb vss vss) sg13_hv_nmos w=4u l=0.5u
+  xsd_out (vout enb vss vss) sg13_hv_nmos w=10u l=0.5u
+  xsd_gp  (g_pout eni vin vin) sg13_hv_pmos w=2u l=0.5u
+  xsd_gn  (g_nout enb vss vss) sg13_hv_nmos w=12u l=0.5u
+  xsd_nr0 (nref enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_nc0 (ncas enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_nb0 (nb_bg enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_ncb (n_cb enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_pc2 (pgcb eni vin vin) sg13_hv_pmos w=2u l=0.5u
+  xsd_vh  (v_hcas enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_dn  (dn_fc enb vss vss) sg13_hv_nmos w=12u l=0.5u
+  xsd_abp (v_abp eni vin vin) sg13_hv_pmos w=2u l=0.5u
+  xsd_abn (v_abn enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_dp2 (dp2 eni vin vin) sg13_hv_pmos w=2u l=0.5u
+  xsd_ns1 (ns1 enb vss vss) sg13_hv_nmos w=2u l=0.5u
+  xsd_ns2 (ns2 enb vss vss) sg13_hv_nmos w=2u l=0.5u
+
+  // 3. Curvature-Compensated Malcovati SiGe HBT Current-Mode Bandgap Core
+  xp_cb  (pcbs pg vin vin) sg13_hv_pmos w=8u l=4u
+  xpc_cb (n_cb pgc pcbs vin) sg13_hv_pmos w=8u l=1u
+  xn_cb1 (n_cb n_cb vss vss) sg13_hv_nmos w=4u l=2u
+  xn_cb2 (pgc n_cb vss vss) sg13_hv_nmos w=4u l=2u
+  xpc_b  (pgc pgc vin vin) sg13_hv_pmos w=1.25u l=2u
+
+  xp1  (p1s pg vin vin) sg13_hv_pmos w=32u l=4u m=2
+  xpc1 (va pgc p1s vin) sg13_hv_pmos w=32u l=1u m=2
+  q1   (va va vss vss) npn13G2 nx=1
+  rc1  (va vss vss) rppd w=1u l=150u
+
+  xp2  (p2s pg vin vin) sg13_hv_pmos w=32u l=4u m=2
+  xpc2 (vb pgc p2s vin) sg13_hv_pmos w=32u l=1u m=2
+  rp   (vb e2 vss) rppd w=1u l=31.90u
+  q2   (e2 e2 vss vss) npn13G2 nx=8
+  rc2  (vb vss vss) rppd w=1u l=150u
+
+  xp3  (p3s pg vin vin) sg13_hv_pmos w=16u l=4u m=2
+  xpc3 (vc pgc p3s vin) sg13_hv_pmos w=16u l=1u m=2
+  q3   (vc vc vss vss) npn13G2 nx=1
+  rnl1 (va vc vss) rppd w=1u l=19.2u
+  rnl2 (vb vc vss) rppd w=1u l=19.2u
+
+  // Low-1/f-noise Folded-Cascode Core OTA
+  xptail (p_ts pb vin vin) sg13_hv_pmos w=8u l=2u
+  xptcas (tail pgc p_ts vin) sg13_hv_pmos w=12u l=1u
+  xpin1  (ns1 va tail vin) sg13_hv_pmos w=120u l=3u
+  xpin2  (ns2 vb tail vin) sg13_hv_pmos w=120u l=3u
+  xnb1   (ns1 nref vss vss) sg13_hv_nmos w=16u l=8u
+  xnb2   (ns2 nref vss vss) sg13_hv_nmos w=16u l=8u
+  xnc1   (pg ncas ns1 vss) sg13_hv_nmos w=12u l=1u
+  xnc2   (dp2 ncas ns2 vss) sg13_hv_nmos w=12u l=1u
+  xpf1   (pg dp2 vin vin) sg13_hv_pmos w=16u l=6u
+  xpf2   (dp2 dp2 vin vin) sg13_hv_pmos w=16u l=6u
+  c_core (pg vin) cap_cmim w=20u l=20u
+
+  // Core Startup (pulls BOTH pg & pgc down until va > ~0.55 V)
+  xst_p  (stn enb vin vin) sg13_hv_pmos w=0.5u l=15u
+  xst_n  (stn va vss vss) sg13_hv_nmos w=16u l=1u
+  xst_en (stn enb vss vss) sg13_hv_nmos w=4u l=0.5u
+  xst_d1 (pg  stn vss vss) sg13_hv_nmos w=2u l=2u
+  xst_d2 (pgc stn vss vss) sg13_hv_nmos w=4u l=2u
+
+  // Bandgap Output -> RC Noise Filter R_NR -> NR pin (m=3 for fast ~15 ms NR startup)
+  xp_out  (pos pg vin vin) sg13_hv_pmos w=32u l=4u m=3
+  xpc_out (vbg pgc pos vin) sg13_hv_pmos w=32u l=1u m=3
+  r_out   (vbg vss vss) rppd w=1u l=136.4u
+  r_nr    (vbg nr  vss) rppd w=1u l=12u
+
+  // Zero-Leakage NR Startup Precharge (senses nr < ~0.72 V; 0 V gate drive in steady state & shutdown)
+  xpre_p1 (pre_m enb vin vin) sg13_hv_pmos w=0.5u l=16u
+  xpre_n1 (pre_m nr  vss vss) sg13_hv_nmos w=18u l=0.5u
+  xpre_en (pre_m enb vss vss) sg13_hv_nmos w=6u  l=0.5u
+  xpre_p2 (pre_gb pre_m vin vin) sg13_hv_pmos w=1u l=0.5u
+  xpre_n2 (pre_gb pre_m vss vss) sg13_hv_nmos w=1u l=0.5u
+  xpre_sw (nr pre_gb vin vin) sg13_hv_pmos w=12u l=1u
+
+  // 4. Supply-Independent Buffer Bias Mirror (from bandgap pg)
+  xp_bb   (pbbs pg vin vin) sg13_hv_pmos w=16u l=4u
+  xpc_bb  (nb_bg pgc pbbs vin) sg13_hv_pmos w=16u l=1u
+  xn_bb   (nb_bg nb_bg vss vss) sg13_hv_nmos w=6u l=2u
+  xn_casb (pgcb nb_bg vss vss) sg13_hv_nmos w=6u l=2u
+  xpc_bb2 (pgcb pgcb vin vin) sg13_hv_pmos w=2.5u l=2u
+
+  // HBT common-base cascode bias (v_hcas ~ 1.13 V -> ns_fl1 ~ 0.36 V, saturated across all PVT)
+  xp_hc   (hcs pg vin vin) sg13_hv_pmos w=16u l=4u
+  xpc_hc  (v_hcas pgc hcs vin) sg13_hv_pmos w=16u l=1u
+  q_hcb   (v_hcas v_hcas vh_e vss) npn13G2v nx=2 le=2u
+  r_hce   (vh_e vss vss) rhigh w=0.5u l=24u
+  c_hcb   (v_hcas vss) cap_cmim w=30u l=30u
+
+  // 5. Ultra-Low-Noise HV-NMOS Folded-Cascode, HBT-CB Ahuja + LHP-Zero, Class-AB Buffer
+  xn_btail (e_in nb_bg vss vss) sg13_hv_nmos w=46u l=2u
+  xm_in1   (cf1 nr   e_in vss) sg13_hv_nmos w=220u l=1.2u m=2
+  xm_in2   (cf2 vout e_in vss) sg13_hv_nmos w=220u l=1.2u m=2
+
+  xp_top1  (cf1 pg vin vin) sg13_hv_pmos w=36u l=4u m=4
+  xp_top2  (cf2 pg vin vin) sg13_hv_pmos w=36u l=4u m=4
+  xp_fc1   (g_pout pgcb cf1 vin) sg13_hv_pmos w=80u l=0.5u
+  xp_fc2   (dn_fc  pgcb cf2 vin) sg13_hv_pmos w=80u l=0.5u
+
+  // SiGe HBT Common-Base Ahuja Cascodes + zero-leakage pre_m-gated startup SOA clamps
+  q_fc2    (dn_fc  v_hcas ns_fl2 vss) npn13G2v nx=2 le=2u
+  xn_fl2   (ns_fl2 dn_fc  vss    vss) sg13_hv_nmos w=60u l=3u
+  q_fc1    (g_nout v_hcas ns_fl1 vss) npn13G2v nx=2 le=2u
+  xn_fl1   (ns_fl1 dn_fc  vss    vss) sg13_hv_nmos w=60u l=3u
+  xtr_gn   (g_nout pre_m  vss    vss) sg13_hv_nmos w=12u l=0.5u
+  xtr_dn   (dn_fc  pre_m  vss    vss) sg13_hv_nmos w=12u l=0.5u
+
+  // Monticelli Class-AB Bias Mesh + HF Coupling Cap
+  xp_mpr   (abp_m abp_m vin vin) sg13_hv_pmos w=46u l=0.45u
+  xp_abpr  (v_abp v_abp abp_m vin) sg13_hv_pmos w=10u l=0.5u
+  xn_abps  (v_abp nb_bg vss vss) sg13_hv_nmos w=8u l=2u
+
+  xp_abns  (abns_s pg vin vin) sg13_hv_pmos w=16u l=4u
+  xpc_abns (v_abn pgc abns_s vin) sg13_hv_pmos w=16u l=1u
+  xn_abnr  (v_abn v_abn abn_m vss) sg13_hv_nmos w=5u l=0.5u
+  xn_mnr   (abn_m abn_m vss vss) sg13_hv_nmos w=20u l=0.45u
+
+  xm_abp   (g_nout v_abp g_pout vin) sg13_hv_pmos w=16u l=0.5u
+  xm_abn   (g_pout v_abn g_nout vss) sg13_hv_nmos w=10u l=0.5u
+  xc_ab    (g_pout g_nout) cap_cmim w=35u l=35u
+
+  // Class-AB Push-Pull Output Stage
+  xm_pout  (vout g_pout vin vin) sg13_hv_pmos w=210u l=0.45u m=2
+  xm_nout  (vout g_nout vss vss) sg13_hv_nmos w=100u l=0.45u m=2
+
+  // vss-Referenced HBT-CB Ahuja + Fast LHP-Zero Miller Compensation
+  xc_ahuja (vout ns_fl1) cap_cmim w=50u l=50u m=16
+  rz_mn    (vout mn_mid vss) rhigh w=0.5u l=120u
+  xc_mn    (mn_mid g_nout) cap_cmim w=40u l=40u m=12
+ends

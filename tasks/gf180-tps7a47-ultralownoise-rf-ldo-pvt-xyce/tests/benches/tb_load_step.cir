@@ -1,0 +1,24 @@
+* bench: load_step
+* GF180MCU 3.30 V / 100 mA RF LDO: single-DUT fast load step (1 mA <-> 100 mA, 1 us edge).
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __RES__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __CAP__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "__CIRCUIT__"
+.options device temp=__TEMP__
+
+VSUP vin 0 DC __VIN__
+VEN en_src 0 DC 2.0
+REN en_src en 10k
+VGND gnd_d 0 DC 0
+XDUT vin vout en nr gnd_d dut
+RNR nr nr_c 10m
+CNR nr_c 0 __CNR__
+RESR vout vo_c __ESR__
+COUT vo_c 0 __COUT__
+ILOAD vout 0 PWL(0 1m 50u 1m 51u 100m 250u 100m 251u 1m 450u 1m)
+
+.tran 1u 450u 0 1u
+.end

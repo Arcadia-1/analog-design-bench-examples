@@ -1,5 +1,3 @@
-# Design a 28 Gb/s NRZ tunable CTLE
-
 Design an active, fully differential continuous-time linear equalizer in IHP
 SG13G2 (SiGe BiCMOS, 3.3 V) for the receiver front end of a 28 Gb/s NRZ link:
 a DC-coupled 50 ohm input matched to 14 GHz (the link's AC-coupling capacitors

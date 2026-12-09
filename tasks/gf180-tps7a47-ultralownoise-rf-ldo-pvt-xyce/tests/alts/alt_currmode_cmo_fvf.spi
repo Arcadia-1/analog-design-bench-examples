@@ -1,0 +1,241 @@
+* GF180MCU 6V Ultra-Low-Noise, High-PSRR 3.30 V / 100 mA RF LDO
+* Alternative Architecture (Current-Mode Direct-3.30V Bandgap + Symmetrical CMO + Class-AB FVF):
+*  1. Zero-Resistor Stacked-PMOS Monotonic Enable Detector (V_EN_LO<=0.4V, V_EN_HI>=2.0V, |I(en)|<1pA)
+*  2. Current-Mode Bandgap (Pure PTAT PNP Core + Stabilized V-to-I CTAT Summer + Voltage-Shielded Cascodes)
+*     summing I_PTAT + I_CTAT directly into ratio-matched 2.13 MOhm NR resistor (3.300 V, f_p=0.75 Hz, no gain op-amp)
+*  3. Zero-Static-IQ Cascode-Switched Exact-Replica Fast-Charge (Supply-Clamped Digital ZTC One-Shot + Unity-Gain Precharge)
+*  4. Ultra-Low-Noise Symmetrical Current-Mirror Cascoded Error Amplifier (0.75:1 output mirror, shielded mirror leg, ZTC bias)
+*  5. Supply-Referenced Lead-Lag Compensation (vin <-> vea) bootstrapping pass gate 1:1 to supply at 100 kHz
+*  6. Zero-Body-Effect Class-AB Flipped Voltage Follower (FVF) Pass-Gate Driver (resistor-damped local loop)
+*  7. 18 mm 6V PMOS Pass Stage + Light Enabled Bleed + Active Shutdown Output Discharge
+.subckt dut vin vout en nr gnd
+
+* ============================================================================
+* 1. Zero-Resistor Stacked-PMOS Monotonic Enable Detector
+* ============================================================================
+MP_EPU1 epu1 gnd vin vin pfet_06v0 w=0.5u l=20u m=1
+MP_EPU2 enb_raw gnd epu1 vin pfet_06v0 w=0.5u l=20u m=1
+MN_E0 enb_raw en gnd gnd nfet_06v0 w=4u l=2.5u m=1
+MP_EI1 en_int enb_raw vin vin pfet_06v0 w=2u l=2u m=1
+MN_EI1 en_int enb_raw gnd gnd nfet_06v0 w=2u l=2u m=1
+MP_EI2 enb_int en_int vin vin pfet_06v0 w=2u l=2u m=1
+MN_EI2 enb_int en_int gnd gnd nfet_06v0 w=2u l=2u m=1
+
+* ============================================================================
+* 2. Current-Mode Bandgap (PTAT Core + V-to-I CTAT Summer -> Direct 3.300 V on NR)
+* ============================================================================
+* Open-loop 0.45*VIN voltage shield bias clamping cascode V_DS across 3.60..5.50 V
+MP_SHEN sh_top enb_int vin vin pfet_06v0 w=4u l=1u m=1
+XR_SH1 sh_top sh_bias gnd ppolyf_u_3k r_width=1u r_length=900u
+XR_SH2 sh_bias sh_g gnd ppolyf_u_3k r_width=1u r_length=750u
+MN_SHEN sh_g en_int gnd gnd nfet_06v0 w=4u l=1u m=1
+
+* 2A. Pure PTAT Core (pnp_05p00x05p00 1:8)
+MP_BG1 s1 vbp vin vin pfet_06v0 w=80u l=5u m=2
+MP_BG2 s2 vbp vin vin pfet_06v0 w=80u l=5u m=2
+MP_BGT tail_bg vbp vin vin pfet_06v0 w=80u l=5u m=2
+MP_BGOFF vbp en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+MPC_BG1 sh1 vbp_cas s1 vin pfet_06v0 w=100u l=2.0u m=2
+MPSH_BG1 va sh_bias sh1 vin pfet_06v0 w=40u l=3.0u m=2
+MPC_BG2 sh2 vbp_cas s2 vin pfet_06v0 w=100u l=2.0u m=2
+MPSH_BG2 vb sh_bias sh2 vin pfet_06v0 w=40u l=3.0u m=2
+
+XQ1 gnd gnd va pnp_05p00x05p00 m=1
+XQ2 gnd gnd vb_q pnp_05p00x05p00 m=8
+XR_PTAT vb vb_q gnd ppolyf_u_3k r_width=2u r_length=25.5u
+MN_VAOFF va enb_int gnd gnd nfet_06v0 w=4u l=1u m=1
+MN_VBOFF vb enb_int gnd gnd nfet_06v0 w=4u l=1u m=1
+
+* PTAT control OTA
+MP_BA n3 va tail_bg vin pfet_06v0 w=40u l=3u m=2
+MP_BB n1 vb tail_bg vin pfet_06v0 w=40u l=3u m=2
+MN_BA n3 n3 gnd gnd nfet_06v0 w=16u l=10u m=1
+MN_BB n1 n3 gnd gnd nfet_06v0 w=16u l=10u m=1
+MN_N1OFF n1 enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+XC_BGC n1 gnd cap_mim_2f0ff c_width=24u c_length=24u m=1
+MN_B5 vbp_d n1 gnd gnd nfet_06v0 w=6u l=4u m=1
+MN_B5EN vbp en_int vbp_d gnd nfet_06v0 w=8u l=1u m=1
+MP_BGD vbp vbp vin vin pfet_06v0 w=80u l=5u m=2
+
+* Pure-PTAT-sensed monotonic startup circuit
+MP_ST_SENS sb_ptat vbp vin vin pfet_06v0 w=40u l=5u m=1
+MN_ST_SENS sb_ptat sb_ptat gnd gnd nfet_06v0 w=4u l=6u m=1
+MN_STS_OFF sb_ptat enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+MP_ST_EN st_top enb_int vin vin pfet_06v0 w=2u l=2u m=1
+XR_ST1 st_top st_m gnd ppolyf_u_3k r_width=1u r_length=1000u
+XR_ST2 st_m st_hi gnd ppolyf_u_3k r_width=1u r_length=1000u
+MN_STPD st_hi sb_ptat gnd gnd nfet_06v0 w=4u l=6u m=12
+MN_STOFF st_hi enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+XR_SK vbp sk_d gnd ppolyf_u_3k r_width=1u r_length=70u
+MN_SK1 sk_d st_hi sk_e gnd nfet_06v0 w=4u l=2u m=1
+MN_SK2 sk_e en_int gnd gnd nfet_06v0 w=4u l=2u m=1
+
+* 2B. Current-Mode CTAT V-to-I Converter (forces v_ctat = va across XR_CTAT)
+MP_CTT tail_ct vbp vin vin pfet_06v0 w=80u l=5u m=2
+MP_CT1 n_ct3 va tail_ct vin pfet_06v0 w=8u l=12u m=1
+MP_CT2 n_ct1 v_ctat tail_ct vin pfet_06v0 w=8u l=12u m=1
+MN_CT1 n_ct3 n_ct3 gnd gnd nfet_06v0 w=16u l=10u m=1
+MN_CT2 n_ct1 n_ct3 gnd gnd nfet_06v0 w=16u l=10u m=1
+MN_CT1OFF n_ct1 enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+XC_CTC n_ct1 gnd cap_mim_2f0ff c_width=64u c_length=64u m=1
+MN_CT5 vbp_ctd n_ct1 gnd gnd nfet_06v0 w=2u l=12u m=1
+MN_CT5EN vbp_ct en_int vbp_ctd gnd nfet_06v0 w=8u l=1u m=1
+MP_CTD vbp_ct vbp_ct vin vin pfet_06v0 w=80u l=5u m=2
+MP_CTOFF vbp_ct en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+MP_CT_FB s_ctfb vbp_ct vin vin pfet_06v0 w=80u l=5u m=2
+MPC_CT_FB sh_ct vbp_cas s_ctfb vin pfet_06v0 w=100u l=2.0u m=2
+MPSH_CT v_ctat sh_bias sh_ct vin pfet_06v0 w=40u l=3.0u m=2
+XR_CTAT v_ctat gnd gnd ppolyf_u_3k r_width=2u r_length=260u
+
+* 2C. Direct Current-Mode Summing into 2.13 MOhm NR Resistor (f_p = 0.75 Hz with C_NR = 100 nF)
+MP_PTO so_pt vbp vin vin pfet_06v0 w=80u l=5u m=1
+MPC_PTO nr vbp_cas so_pt vin pfet_06v0 w=100u l=2.0u m=1
+MP_CTO so_ct vbp_ct vin vin pfet_06v0 w=80u l=5u m=1
+MPC_CTO nr vbp_cas so_ct vin pfet_06v0 w=100u l=2.0u m=1
+
+XR_NR1 nr nr_mid gnd ppolyf_u_3k r_width=2u r_length=708u
+XR_NR2 nr_mid nr_g gnd ppolyf_u_3k r_width=2u r_length=708u
+MN_NREN nr_g en_int gnd gnd nfet_06v0 w=20u l=0.6u m=1
+MN_NRDIS nr enb_int gnd gnd nfet_06v0 w=8u l=2u m=1
+
+* 2D. Temperature-Independent ZTC Bias Generator
+MP_ZPB sb vbp vin vin pfet_06v0 w=100u l=6.25u m=1
+MP_ZCB sb vbp_ct vin vin pfet_06v0 w=100u l=6.25u m=1
+MN_SB sb sb gnd gnd nfet_06v0 w=4u l=6u m=1
+MN_SBOFF sb enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+
+MP_SBC sb_cas vbp vin vin pfet_06v0 w=80u l=10u m=1
+MN_SBC sb_cas sb_cas sb gnd nfet_06v0 w=4u l=2u m=1
+MN_SBCOFF sb_cas enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+
+MN_CAS vbp_cas sb gnd gnd nfet_06v0 w=4u l=6u m=1
+MP_CAS vbp_cas vbp_cas vin vin pfet_06v0 w=16u l=4u m=1
+MP_CASOFF vbp_cas en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+MN_ECAS vbp_ea_cas sb gnd gnd nfet_06v0 w=4u l=6u m=1
+MP_ECAS vbp_ea_cas vbp_ea_cas vin vin pfet_06v0 w=6u l=10u m=1
+MP_ECASOFF vbp_ea_cas en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+MN_ZPM vbp_ztc sb gnd gnd nfet_06v0 w=4u l=6u m=1
+MP_ZPM vbp_ztc vbp_ztc vin vin pfet_06v0 w=20u l=6u m=1
+MP_ZPMOFF vbp_ztc en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+* ============================================================================
+* 3. Zero-Static-IQ Cascode-Switched Exact-Replica Fast-Charge (NR Startup)
+* ============================================================================
+* 3A. Diode-Clamped Digital ZTC One-Shot (~550 us pulse, clamped <= 2.3 V)
+MP_TM_EN tm_src enb_int vin vin pfet_06v0 w=2u l=2u m=1
+MP_TM_CHG tm_cap vbp_ztc tm_src vin pfet_06v0 w=0.55u l=18u m=1
+XC_TM tm_cap gnd cap_mim_2f0ff c_width=78u c_length=78u m=1
+MN_TMDIS tm_cap enb_int gnd gnd nfet_06v0 w=10u l=1u m=1
+MN_TMCL1 tm_cap tm_cap tmc1 gnd nfet_06v0 w=1u l=2u m=1
+MN_TMCL2 tmc1 tmc1 tmc2 gnd nfet_06v0 w=1u l=2u m=1
+MN_TMCL3 tmc2 tmc2 gnd gnd nfet_06v0 w=1u l=2u m=1
+
+MP_TMI1 tm_b tm_cap vin vin pfet_06v0 w=0.5u l=8u m=1
+MN_TMI1 tm_b tm_cap gnd gnd nfet_06v0 w=8u l=1.5u m=1
+MP_TMI2 tm_hi tm_b vin vin pfet_06v0 w=2u l=2u m=1
+MN_TMI2 tm_hi tm_b gnd gnd nfet_06v0 w=2u l=2u m=1
+
+MP_FCN1 fcn_m enb_int vin vin pfet_06v0 w=3u l=1.5u m=1
+MP_FCN2 fc_en tm_hi fcn_m vin pfet_06v0 w=3u l=1.5u m=1
+MN_FCN1 fc_en enb_int gnd gnd nfet_06v0 w=3u l=1.5u m=1
+MN_FCN2 fc_en tm_hi gnd gnd nfet_06v0 w=3u l=1.5u m=1
+MP_FCI fc_enb fc_en vin vin pfet_06v0 w=2u l=1.5u m=1
+MN_FCI fc_enb fc_en gnd gnd nfet_06v0 w=2u l=1.5u m=1
+
+* 3B. Cascode-Switched 4x Current-Mode Exact 3.300 V Replica
+MN_RCAS_TG vbp_rcas fc_en vbp_cas gnd nfet_06v0 w=4u l=1u m=1
+MP_RCAS_TG vbp_rcas fc_enb vbp_cas vin pfet_06v0 w=4u l=1u m=1
+MP_RCAS_OFF vbp_rcas fc_en vin vin pfet_06v0 w=4u l=1u m=1
+
+MP_RPT rpt_m vbp vin vin pfet_06v0 w=80u l=5u m=4
+MPC_RPT vref_rep vbp_rcas rpt_m vin pfet_06v0 w=100u l=2.0u m=4
+MP_RCT rct_m vbp_ct vin vin pfet_06v0 w=80u l=5u m=4
+MPC_RCT vref_rep vbp_rcas rct_m vin pfet_06v0 w=100u l=2.0u m=4
+XR_REP vref_rep rep_g gnd ppolyf_u_3k r_width=2u r_length=354u
+MN_REPEN rep_g fc_en gnd gnd nfet_06v0 w=20u l=0.6u m=1
+MN_REPDIS vref_rep fc_enb gnd gnd nfet_06v0 w=4u l=1u m=1
+XC_REP vref_rep gnd cap_mim_2f0ff c_width=90u c_length=90u m=1
+
+* 3C. Switched Unity-Gain Precharge Amplifier
+MN_FCT fct_m sb gnd gnd nfet_06v0 w=8u l=6u m=10
+MN_FCTOFF fct_m enb_int gnd gnd nfet_06v0 w=4u l=1u m=1
+MN_FCTEN tail_fc fc_en fct_m gnd nfet_06v0 w=16u l=0.6u m=1
+MN_FC1 fc_g vref_rep tail_fc gnd nfet_06v0 w=40u l=3.0u m=2
+MN_FC2 fc_d2 nr tail_fc gnd nfet_06v0 w=40u l=3.0u m=2
+MP_FC1 fc_d2 fc_d2 vin vin pfet_06v0 w=40u l=1.5u m=1
+MP_FC2 fc_g fc_d2 vin vin pfet_06v0 w=40u l=1.5u m=1
+MP_FCOFF fc_g fc_en vin vin pfet_06v0 w=8u l=1u m=1
+MP_FCD2OFF fc_d2 fc_en vin vin pfet_06v0 w=4u l=1u m=1
+XC_FCC fc_g vin cap_mim_2f0ff c_width=25u c_length=25u m=1
+
+MP_FCOUT fc_drv fc_g vin vin pfet_06v0 w=100u l=0.5u m=1
+MN_FCDN fcdn_m sb gnd gnd nfet_06v0 w=8u l=6u m=6
+MN_FCDN_OFF fcdn_m enb_int gnd gnd nfet_06v0 w=4u l=1u m=1
+MN_FCDN_EN fc_drv fc_en fcdn_m gnd nfet_06v0 w=12u l=0.6u m=1
+XR_FCLIM fc_drv nr gnd ppolyf_u_1k r_width=2u r_length=2.0u
+
+* ============================================================================
+* 4. Ultra-Low-Noise Symmetrical Current-Mirror Cascoded Error Amplifier
+* ============================================================================
+MN_TAIL tail_m sb gnd gnd nfet_06v0 w=8u l=6u m=12
+MNC_TAIL tail_ea sb_cas tail_m gnd nfet_06v0 w=16u l=1.5u m=4
+
+MN_IN1 d1 vout tail_ea gnd nfet_06v0 w=100u l=2.5u m=8
+MN_IN2 d2 nr tail_ea gnd nfet_06v0 w=100u l=2.5u m=8
+
+MP_D1 d1 d1 vin vin pfet_06v0 w=90u l=6.0u m=4
+MP_D2 d2 d2 vin vin pfet_06v0 w=90u l=6.0u m=4
+MP_D1OFF d1 en_int vin vin pfet_06v0 w=4u l=1u m=1
+MP_D2OFF d2 en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+* 0.75:1 output mirror with voltage-shielded MPC_M2 leg
+MP_O1 so1 d1 vin vin pfet_06v0 w=90u l=6.0u m=3
+MPC_O1 vea vbp_ea_cas so1 vin pfet_06v0 w=100u l=4.0u m=1
+MP_SO1OFF so1 en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+MP_M2 sm2 d2 vin vin pfet_06v0 w=90u l=6.0u m=3
+MPC_M2 sh_m2 vbp_ea_cas sm2 vin pfet_06v0 w=100u l=4.0u m=1
+MPSH_M2 n_m1 sh_bias sh_m2 vin pfet_06v0 w=100u l=3.0u m=1
+MP_SM2OFF sm2 en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+MN_M1 nm1_b n_m1 gnd gnd nfet_06v0 w=24u l=12u m=3
+MNC_M1 n_m1 sb_cas nm1_b gnd nfet_06v0 w=64u l=3.0u m=1
+MN_M1OFF n_m1 enb_int gnd gnd nfet_06v0 w=2u l=1u m=1
+
+MN_O2 no2_b n_m1 gnd gnd nfet_06v0 w=24u l=12u m=3
+MNC_O2 vea sb_cas no2_b gnd nfet_06v0 w=64u l=3.0u m=1
+MP_VEAOFF vea en_int vin vin pfet_06v0 w=4u l=1u m=1
+
+* ============================================================================
+* 5. Supply-Referenced Lead-Lag Compensation (vin <-> vea)
+* ============================================================================
+XR_C vea n_rc gnd ppolyf_u_3k r_width=2u r_length=48u
+XC_C vin n_rc cap_mim_2f0ff c_width=77u c_length=77u m=2
+
+* ============================================================================
+* 6. Class-AB Flipped Voltage Follower (FVF) Pass-Gate Driver
+* ============================================================================
+MP_BS s_bs vbp_ztc vin vin pfet_06v0 w=20u l=6u m=13
+MPC_BS vgate vbp_ea_cas s_bs vin pfet_06v0 w=60u l=2.0u m=2
+MP_SBSOFF s_bs en_int vin vin pfet_06v0 w=4u l=1u m=1
+MP_GOFF vgate en_int vin vin pfet_06v0 w=10u l=1u m=2
+
+MP_SF n_fvf vea vgate vgate pfet_06v0 w=100u l=0.5u m=2
+XR_FVF n_fvf nf_g gnd ppolyf_u_3k r_width=2u r_length=32u
+MN_FVFEN nf_g en_int gnd gnd nfet_06v0 w=10u l=0.6u m=1
+MN_FVFOFF n_fvf enb_int gnd gnd nfet_06v0 w=4u l=1u m=1
+MN_FVF vgate n_fvf gnd gnd nfet_06v0 w=30u l=0.6u m=2
+
+* ============================================================================
+* 7. 18 mm 6V PMOS Pass Stage + Enabled Bleed + Active Shutdown Discharge
+* ============================================================================
+MP_PASS vout vgate vin vin pfet_06v0 w=100u l=0.5u m=180
+XR_BL vout bl_n gnd ppolyf_u_3k r_width=1u r_length=85u
+MN_BL bl_n en_int gnd gnd nfet_06v0 w=4u l=1u m=1
+MN_DIS vout enb_int gnd gnd nfet_06v0 w=100u l=0.8u m=6
+
+.ends dut

@@ -1,0 +1,38 @@
+* bench: startup
+* GF180MCU 3.30 V / 100 mA RF LDO: cold uic enable wake-up (50 us) & disable (1.20 ms)
+* across C_NR = 100 nF / 10 mA and C_NR = 10 nF / 50 mA.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __RES__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __CAP__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "__CIRCUIT__"
+.options device temp=__TEMP__
+
+* Copy 1: C_NR = 100 nF, C_OUT = 10 uF / 10 mOhm, R_LOAD = 330 Ohm (~10 mA)
+VSUP_100n vin_100n 0 DC __VIN__
+VEN_100n en_s100n 0 PWL(0 0 50u 0 52u 2.0 1.2m 2.0 1.202m 0 1.8m 0)
+REN_100n en_s100n en_100n 10k
+VGND_100n gnd_100n 0 DC 0
+XDUT_100n vin_100n vo_100n en_100n nr_100n gnd_100n dut
+RNR_100n nr_100n nrc_100n 10m
+CNR_100n nrc_100n 0 100n
+RESR_100n vo_100n voc_100n 10m
+COUT_100n voc_100n 0 10u
+RL_100n vo_100n 0 330
+
+* Copy 2: C_NR = 10 nF, C_OUT = 10 uF / 10 mOhm, R_LOAD = 66 Ohm (~50 mA)
+VSUP_10n vin_10n 0 DC __VIN__
+VEN_10n en_s10n 0 PWL(0 0 50u 0 52u 2.0 1.2m 2.0 1.202m 0 1.8m 0)
+REN_10n en_s10n en_10n 10k
+VGND_10n gnd_10n 0 DC 0
+XDUT_10n vin_10n vo_10n en_10n nr_10n gnd_10n dut
+RNR_10n nr_10n nrc_10n 10m
+CNR_10n nrc_10n 0 10n
+RESR_10n vo_10n voc_10n 10m
+COUT_10n voc_10n 0 10u
+RL_10n vo_10n 0 66
+
+.tran 2u 1.8m 0 2u uic
+.end

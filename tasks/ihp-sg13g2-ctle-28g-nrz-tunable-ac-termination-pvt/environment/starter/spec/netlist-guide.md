@@ -10,10 +10,12 @@ device is a subcircuit, so its instance name starts with `X`. Values take SPICE 
 | `sg13_lv_nmos`, `sg13_lv_pmos` (1.2 V) | `d g s b` | `w`, `l` (required), `ng` fingers, `m`; `l` 0.13u-10u, `w/ng` 0.15u-10u |
 | `sg13_hv_nmos` (3.3 V) | `d g s b` | as above; `l` 0.45u-10u |
 | `sg13_hv_pmos` (3.3 V) | `d g s b` | as above; `l` 0.40u-10u |
-| `npn13G2` SiGe HBT | `c b e bn` | `Nx` emitter fingers 1-10 (emitter 0.07 x 0.9 um each), `m` |
+| `npn13G2` SiGe HBT | `c b e bn` | `Nx` emitter fingers 1-10 (emitter 0.07 x 0.9 um each), no `m` |
 | `rsil`, `rppd`, `rhigh` poly resistors | `p n bn` | `w`, `l` (required, at least 0.5u), `m` |
 | `cap_cmim` MIM capacitor | `p n` | `w`, `l` (required, 1.14u-75u), `m` |
-| `sg13_hv_svaricap` MOS varactor | `g1 w g2 bn` | `w` 3.74u-9.74u, `l` 0.3u-0.8u (required), `nx` fingers, `m` |
+| `sg13_hv_svaricap` MOS varactor | `g1 w g2 bn` | `w` 3.74u-9.74u, `l` 0.3u-0.8u (required), `nx` fingers, no `m` |
+
+ngspice ignores `m` on `npn13G2` and `sg13_hv_svaricap` (it simulates a single copy), so the checker refuses `m` there: use `Nx`/`nx` for a larger device, or draw parallel copies.
 
 `bn` is the substrate and, like every NMOS bulk, must connect to `vss` (Netlist rule in `signoff-rules.md`). `m` and `ng`/`Nx`/`nx` are whole numbers. Examples:
 

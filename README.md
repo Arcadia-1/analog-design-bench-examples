@@ -1,7 +1,7 @@
 # Analog Design Bench: example tasks
 
 Four example harbor tasks, each a model for writing a new Analog Design Bench task. 
-An agent designs an analog circuit in `/app/circuit.spi`; a hidden verifier scores it. 
+An agent designs an analog circuit in `/app/circuit.spi` (or `/app/circuit.sim` for VACASK); a hidden verifier scores it. 
 Each task directory is self-contained. 
 The rules are in [`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md).
 
@@ -9,8 +9,8 @@ The rules are in [`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md).
 | --- | --- | --- |
 | `sky130-fd-opamp-cmfb-pvt` | Sky130 | ngspice |
 | `ihp-sg13g2-ctle-28g-nrz-tunable-ac-termination-pvt` | IHP SG13G2 | ngspice |
-| `gf180-flash-adc-3bit-pvt-xyce` | GF180MCU | Xyce |
-| `ihp-sg13g2-hbt-bandgap-reference-pvt-vacask` | IHP SG13G2 | VACASK |
+| `gf180-tps7a47-ultralownoise-rf-ldo-pvt-xyce` | GF180MCU | Xyce |
+| `ihp-sg13g2-ref70-ultralownoise-hbt-vref-pvt-vacask` | IHP SG13G2 | VACASK |
 
 ## Run
 

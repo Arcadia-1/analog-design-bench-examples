@@ -1,0 +1,54 @@
+ref70_dc_tt
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=mos_tt
+include "cornerMOSlv.lib" section=mos_tt
+include "cornerHBT.lib" section=hbt_typ
+include "cornerRES.lib" section=res_typ
+include "cornerCAP.lib" section=cap_typ
+include "../circuit.sim"
+
+model vsource vsource
+model isource isource
+
+vdd    (vin   0) vsource dc=vsup mag=1
+vensrc (ensrc 0) vsource dc=vsup*en_on mag=1
+ren    (ensrc en) sg13g2_default_mod_r r=10k
+cnr    (nr    0) sg13g2_default_mod_c c=100n
+cload  (vout  0) sg13g2_default_mod_c c=10n
+iload  (vout  0) isource dc=0
+xdut   (vin 0 vout nr en) voltage_ref
+
+control
+  var vsup=3.0 en_on=1
+
+  // Typical-corner temperature sweep at 3.0 V (outer sweep temp)
+  sweep temp option="temp" values=[-40, 0, 25, 75, 125]
+    sweep vsup variable="vsup" values=[3.0]
+      analysis tc op
+
+  // Typical-corner line & 1.80 V unloaded dropout at 25 C
+  sweep temp option="temp" values=[25]
+    sweep vsup variable="vsup" values=[3.3, 3.0, 2.5, 2.0, 1.8]
+      analysis line op
+
+  // AC PSRR at 25 C, 3.0 V
+  var en_on=1
+  sweep temp option="temp" values=[25]
+    sweep vsup variable="vsup" values=[3.0]
+      analysis ac_psrr ac from=100 to=1M mode="dec" points=10
+
+  // Output noise with C_NR = 100 nF vs NR open (C_NR = 0)
+  options temp=25
+  var vsup=3.0 en_on=1
+  analysis nz_nr noise out="vout" in="vdd" from=10 to=100k mode="dec" points=10
+  alter instance("cnr") c=0
+  analysis nz_open noise out="vout" in="vdd" from=10 to=100k mode="dec" points=10
+
+  // Enable shutdown at 25 C, 3.0 V
+  options gshunt=1e-11
+  var en_on=0 vsup=3.0
+  sweep temp option="temp" values=[25]
+    sweep vsup variable="vsup" values=[3.0]
+      analysis off op
+endc

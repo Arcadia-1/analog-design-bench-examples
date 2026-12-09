@@ -30,7 +30,7 @@ Each check passes or fails. The reward is 1 only when every check passes, and 0 
 | `closed_loop_flatness` | Closed-loop peaking <= 1 dB at the nominal point (gain -1 network). |
 | `pvt_slew_rate` | Slew rate per output >= 4 V/us on both edges at every PVT point. |
 | `pvt_settling` | Large-step settling to +/-0.1 % <= 1 us on both edges at every PVT point. |
-| `input_common_mode_range` | The input common-mode range covers 0.6 to 1.6 V at the nominal point and VCM +/- 50 mV at every PVT point (VCM = VDD/2 there: 0.76 to 0.86 V at 1.62 V, 0.94 to 1.04 V at 1.98 V). |
+| `input_common_mode_range` | The input common-mode range covers 0.6 to 1.6 V at the nominal point and VCM +/- 50 mV at every PVT point (VCM = VDD/2 there: 0.76 to 0.86 V at 1.62 V, 0.94 to 1.04 V at 1.98 V), with DC input bias current `|I_in| <= 1 uA` on both `vinp` and `vinn` across the required span. |
 | `pvt_output_swing` | Differential output swing VODpp >= 2.5 V at every PVT point. |
 | `pvt_cm_rejection` | Input-common-mode to output-common-mode gain <= -50 dB at every PVT point. |
 | `pvt_cm_supply_rejection` | VDD and VSS rejection at the output common mode >= 30 dB at every PVT point. |
@@ -83,7 +83,7 @@ Each check passes or fails. The reward is 1 only when every check passes, and 0 
 - Before simulation the grader runs these two checks; a failure of either scores 0:
 
   ```bash
-  check_circuit.py /app/circuit.spi --allow-ideal R C --enforce-sky130-geometry --allow-pdk sky130_fd_pr__nfet_01v8 sky130_fd_pr__pfet_01v8 sky130_fd_pr__nfet_01v8_lvt sky130_fd_pr__pfet_01v8_lvt --require-subcircuit fd_opamp vss ibias vdd vcm vinp vinn voutp voutn
+  check_circuit.py /app/circuit.spi --allow-ideal R C --enforce-sky130-geometry --sky130-per-finger-width --allow-pdk sky130_fd_pr__nfet_01v8 sky130_fd_pr__pfet_01v8 sky130_fd_pr__nfet_01v8_lvt sky130_fd_pr__pfet_01v8_lvt --require-subcircuit fd_opamp vss ibias vdd vcm vinp vinn voutp voutn
   python3 /app/node_rules.py /app/circuit.spi
   ```
 

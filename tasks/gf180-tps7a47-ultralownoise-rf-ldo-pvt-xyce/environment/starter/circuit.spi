@@ -1,0 +1,8 @@
+* Starter netlist for GF180MCU 3.30 V / 100 mA ultra-low-noise RF LDO (Xyce 7.10)
+* Replace this minimal placeholder with your complete transistor-level LDO design.
+.subckt dut vin vout en nr gnd
+XR_PLACE1 vin vout gnd ppolyf_u_3k r_width=2u r_length=100u
+XR_PLACE2 vout gnd gnd ppolyf_u_3k r_width=2u r_length=100u
+XR_PLACE3 nr gnd gnd ppolyf_u_3k r_width=2u r_length=100u
+MN_PLACE en en gnd gnd nfet_06v0 w=2u l=2u
+.ends dut

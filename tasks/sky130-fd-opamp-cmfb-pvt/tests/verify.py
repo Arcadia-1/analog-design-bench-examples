@@ -84,7 +84,7 @@ SPEC = {
     "sr_min_v_per_s": 4e6, "settle_max_s": 1e-06, "icmr_nominal_v": [0.6, 1.6], "icmr_pvt_half_window_v": 0.05,
     "swing_min_v": 2.5, "cm_gain_max_db": -50.0, "psrr_cm_min_db": 30.0, "cm_error_max_v": 0.02,
     "en_max_v_rthz": 6e-08, "thd_max_db": -70.0, "fpbw_min_hz": 3e5, "offset_sigma_max_v": 0.005,
-    "vos_max_v": 0.002, "icc_max_a": 0.00045, "vcm_current_max_a": 1e-06, "icc_tracking_min": 0.7,
+    "vos_max_v": 0.002, "icc_max_a": 0.00045, "vcm_current_max_a": 1e-06, "input_bias_current_max_a": 1e-06, "icc_tracking_min": 0.7,
     "supply_range_v": [1.62, 1.98], "temp_range_c": [-40.0, 125.0],
     "power_cm_settle_max_s": 1e-3,
 }
@@ -567,12 +567,18 @@ def input_common_mode_range(ctx: Context) -> dict:
     vcm = np.array([level if op is None else float(op["v(cms)"][0]) for op, level in zip(ops, levels)])
     vocm = sweep_values(ops, lambda op: 0.5 * float(op["v(outp)"][0] + op["v(outn)"][0]))
     vod = sweep_values(ops, lambda op: float(op["v(outp)"][0] - op["v(outn)"][0]))
+    iin = sweep_values(ops, lambda op: max(abs(float(op["i(vap)"][0])), abs(float(op["i(van)"][0]))))
     ad_db = db(sweep_values(acs, lambda ac: abs(ac["v(outp)"][0] - ac["v(outn)"][0])))
     ref = float(np.nanmedian(ad_db[np.abs(vcm - ctx.vcm) <= 0.05]))
     ok = (ad_db >= ref - 6.0) & (np.abs(vocm - ctx.vcm) <= 0.05) & (np.abs(vod) <= 0.01)
     span = contiguous_range(vcm, ok, ctx.vcm)
+    win_lo, win_hi = (SPEC["icmr_nominal_v"] if ctx.point == NOMINAL else (ctx.vcm - half, ctx.vcm + half))
+    in_win = (vcm >= win_lo - 1e-6) & (vcm <= win_hi + 1e-6)
+    iin_win = iin[in_win]
+    iin_max = float(np.max(iin_win)) if (iin_win.size > 0 and np.all(np.isfinite(iin_win))) else None
     return {"metrics": {"ad_servo_db": ref, "icmr_lo_v": span[0] if span else None,
-                        "icmr_hi_v": span[1] if span else None}}
+                        "icmr_hi_v": span[1] if span else None,
+                        "input_bias_current_max_a": iin_max}}
 
 
 def output_swing(ctx: Context) -> dict:
@@ -1385,11 +1391,14 @@ def score(result: dict) -> tuple[list[tuple[str, bool, str]], dict]:
         vcm_pt = COND["vcm_fraction"] * vdd_of(tag)
         margins.append(None if plo is None or phi is None else min(vcm_pt - half - plo, phi - vcm_pt - half))
     pvt_margin = None if None in margins else min(margins)
-    meas.update(icmr_nominal_lo_v=lo, icmr_nominal_hi_v=hi, icmr_pvt_margin_v=pvt_margin)
+    iin_max = v.worst("FD-04", "input_bias_current_max_a", False)
+    meas.update(icmr_nominal_lo_v=lo, icmr_nominal_hi_v=hi, icmr_pvt_margin_v=pvt_margin,
+                input_bias_current_max_a=iin_max)
     check("input_common_mode_range",
-          le(lo, want_lo) and ge(hi, want_hi) and ge(pvt_margin, 0.0),
+          le(lo, want_lo) and ge(hi, want_hi) and ge(pvt_margin, 0.0) and le(iin_max, s["input_bias_current_max_a"]),
           f"nominal {fmt(lo)}..{fmt(hi)} V (must cover {want_lo:g}..{want_hi:g} V); every PVT point covers "
-          f"VCM +/- {half * 1e3:g} mV with {fmt(pvt_margin, 1e3)} mV to spare at worst")
+          f"VCM +/- {half * 1e3:g} mV with {fmt(pvt_margin, 1e3)} mV to spare at worst; "
+          f"worst DC |I_in| {fmt(iin_max, 1e9)} nA (limit {s['input_bias_current_max_a'] * 1e9:g} nA)")
 
     swing = meas["swing_min_v"] = v.worst("FD-05", "vodpp_v", True)
     check("pvt_output_swing", ge(swing, s["swing_min_v"]),
