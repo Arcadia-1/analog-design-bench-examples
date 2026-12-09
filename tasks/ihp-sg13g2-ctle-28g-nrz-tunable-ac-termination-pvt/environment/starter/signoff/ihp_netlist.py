@@ -28,8 +28,9 @@ PDK = {
     "cap_cmim": {"kind": "cap", "pins": ("p", "n")},
     "sg13_hv_svaricap": {"kind": "var", "pins": ("g1", "w", "g2", "bn")},
 }
-PARAMS = {"mos": {"w", "l", "ng", "m"}, "hbt": {"nx", "m"}, "res": {"w", "l", "m"}, "cap": {"w", "l", "m"},
-          "var": {"w", "l", "nx", "m"}}
+# ngspice ignores m on npn13G2 and sg13_hv_svaricap (one copy is simulated), so they take no m.
+PARAMS = {"mos": {"w", "l", "ng", "m"}, "hbt": {"nx"}, "res": {"w", "l", "m"}, "cap": {"w", "l", "m"},
+          "var": {"w", "l", "nx"}}
 REQUIRED = {"mos": {"w", "l"}, "hbt": set(), "res": {"w", "l"}, "cap": {"w", "l"}, "var": {"w", "l"}}
 VARACTOR_W = (3.74e-6, 9.74e-6)
 VARACTOR_L = (0.3e-6, 0.8e-6)
@@ -263,6 +264,8 @@ def check_instance(e, subckts):
     kind = spec["kind"]
     if len(e["nodes"]) != len(spec["pins"]):
         raise NetlistError(f"{e['name']}: {model} has {len(spec['pins'])} terminals ({' '.join(spec['pins'])})")
+    if kind in ("hbt", "var") and "m" in params:
+        raise NetlistError(f"{e['name']}: m is not allowed on {model} (ngspice ignores it on this device; draw parallel copies)")
     extra = set(params) - PARAMS[kind]
     if extra:
         raise NetlistError(f"{e['name']}: parameters {sorted(extra)} not allowed on {model}")

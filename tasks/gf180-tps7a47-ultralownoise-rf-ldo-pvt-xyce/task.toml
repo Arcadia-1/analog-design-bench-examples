@@ -1,0 +1,37 @@
+schema_version = "1.3"
+artifacts = ["/app/circuit.spi"]
+
+[task]
+name = "analog-arena/gf180-tps7a47-ultralownoise-rf-ldo-pvt-xyce"
+description = "Design a GF180MCU 5-terminal 3.30 V / 100 mA ultra-low-noise RF LDO voltage regulator (3.60-5.50 V supply, <= 10 uVrms nominal / <= 15 uVrms PVT 10 Hz-100 kHz output noise using external NR capacitor pin, >= 70 dB @ 1 kHz and >= 50 dB @ 100 kHz PSRR at 4.30-5.50 V, <= 200 mV dropout at 100 mA, <= 3.0 mV/V line and <= 10 mV load regulation, <= 180 uA nominal / <= 250 uA PVT no-load IQ and <= 350 uA loaded KCL ground current, <= 5 uA shutdown at en=0/0.4 V with <= 1.0 ms wake-up and active discharge, fast 1-100 mA load steps across 1-47 uF C_OUT, and line-step / 0 mA cap stability) simulated with Xyce 7.10 across 5 process corners and -40 to +125 C."
+authors = [{ name = "Analog Arena" }]
+
+[metadata]
+category = "Hardware, Embedded, and Low-Level Systems"
+subcategory = "Analog and mixed-signal circuit design"
+task_objective = ["Implement"]
+artifact_type = ["Hardware or firmware artifact"]
+
+[agent]
+timeout_sec = 7200.0
+user = "agent"
+
+[verifier]
+timeout_sec = 3600.0
+user = "root"
+environment_mode = "separate"
+
+[verifier.environment]
+network_mode = "no-network"
+build_timeout_sec = 900.0
+cpus = 4
+memory_mb = 8192
+storage_mb = 10240
+
+[environment]
+network_mode = "no-network"
+build_timeout_sec = 900.0
+cpus = 4
+memory_mb = 8192
+storage_mb = 10240
+workdir = "/app"

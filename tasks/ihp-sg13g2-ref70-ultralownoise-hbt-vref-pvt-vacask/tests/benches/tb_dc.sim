@@ -1,0 +1,54 @@
+ref70_dc
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+model isource isource
+
+vdd    (vin   0) vsource dc=vsup mag=1
+vensrc (ensrc 0) vsource dc=vsup*en_on mag=1
+ren    (ensrc en) sg13g2_default_mod_r r=10k
+cnr    (nr    0) sg13g2_default_mod_c c=100n
+cload  (vout  0) sg13g2_default_mod_c c=10n
+iload  (vout  0) isource dc=0
+xdut   (vin 0 vout nr en) voltage_ref
+
+control
+  var vsup=3.0 en_on=1
+
+  // 1. Full 10-point temperature sweep across nominal supplies (outer sweep temp!)
+  sweep temp option="temp" values=[__TC_TEMPS__]
+    sweep vsup variable="vsup" values=[__SUPPLIES__]
+      analysis tc op
+
+  // 2. Fine line regulation (2.0..3.3 V) and unloaded 1.80 V dropout across edge temps
+  sweep temp option="temp" values=[__EDGE_TEMPS__]
+    sweep vsup variable="vsup" values=[__LINE_SUPPLIES__]
+      analysis line op
+
+  // 3. Wideband AC PSRR across supply and temperature (C_NR = 100 nF, C_L = 10 nF)
+  var en_on=1
+  sweep temp option="temp" values=[__EDGE_TEMPS__]
+    sweep vsup variable="vsup" values=[__SUPPLIES__]
+      analysis ac_psrr ac from=100 to=1M mode="dec" points=10
+
+  // 4. Output noise with C_NR = 100 nF vs NR pin open (C_NR = 0)
+  options temp=25
+  var vsup=3.0 en_on=1
+  analysis nz_nr noise out="vout" in="vdd" from=10 to=100k mode="dec" points=10
+  alter instance("cnr") c=0
+  analysis nz_open noise out="vout" in="vdd" from=10 to=100k mode="dec" points=10
+
+  // 5. Enable shutdown (en = 0) across supply and temperature (gshunt=1e-11 regularizes cut-off cascode nodes)
+  options gshunt=1e-11
+  var en_on=0 vsup=3.0
+  sweep temp option="temp" values=[__OFF_TEMPS__]
+    sweep vsup variable="vsup" values=[__SUPPLIES__]
+      analysis off op
+endc

@@ -1,0 +1,155 @@
+* GF180MCU 6V Ultra-Low-Noise, High-PSRR 3.30 V / 100 mA RF LDO (Reference Design)
+* Architecture:
+*  1. Zero-Static-Shutdown Hysteretic Enable Detector (V_EN_LO<=0.4V, V_EN_HI>=2.0V, |I(en)|<1pA)
+*  2. Cascoded Kuijk Bandgap Reference (~1.217 V, pnp_10p00x10p00 1:8) + Startup Circuit
+*  3. Low-Power 1.217 V -> 3.300 V Reference Gain Buffer (ratio-matched ppolyf_u_2k)
+*  4. External NR Noise-Reduction Filter (R_NR ~ 1.8 MOhm) + Zero-Inverter Grounded-Cap Fast-Charge
+*  5. Unity-Gain Ultra-Low-Noise NMOS-Input Folded-Cascode Error Amplifier (inputs: nr & vout at 3.30 V)
+*  6. Rail-to-Rail Inverting Stage 2 Driver with Local Transimpedance Compensation
+*  7. 12 mm 6V PMOS Pass Stage + Enabled Light Bleed + Active Shutdown Output Discharge
+.subckt dut vin vout en nr gnd
+
+* ============================================================================
+* 1. Hysteretic Zero-Static-Shutdown Enable Detector
+* ============================================================================
+XR_E1 vin er1 gnd ppolyf_u_3k r_width=1u r_length=1000u
+XR_E2 er1 enb_raw gnd ppolyf_u_3k r_width=1u r_length=1000u
+MP_EPU enb_raw en_int vin vin pfet_06v0 w=0.6u l=20u
+MN_E0 enb_raw en gnd gnd nfet_06v0 w=6u l=1.5u
+MP_EI1 en_int enb_raw vin vin pfet_06v0 w=2u l=2u
+MN_EI1 en_int enb_raw gnd gnd nfet_06v0 w=2u l=2u
+MP_EI2 enb_int en_int vin vin pfet_06v0 w=2u l=2u
+MN_EI2 enb_int en_int gnd gnd nfet_06v0 w=2u l=2u
+
+* ============================================================================
+* 2. Cascoded Kuijk Bandgap Reference (~1.217 V, pnp_10p00x10p00 1:8)
+* ============================================================================
+MP_BG1 s1 vbp vin vin pfet_06v0 w=12u l=6u m=2
+MP_BG2 s2 vbp vin vin pfet_06v0 w=12u l=6u m=2
+MP_BG3 s3 vbp vin vin pfet_06v0 w=12u l=6u m=2
+MP_BGT tail_bg vbp vin vin pfet_06v0 w=12u l=6u m=4
+MP_BGB sb vbp vin vin pfet_06v0 w=12u l=6u m=1
+MP_BGOFF vbp en_int vin vin pfet_06v0 w=4u l=1u
+
+MPC_BG1 va vbp_cas s1 vin pfet_06v0 w=24u l=1.5u m=1
+MPC_BG2 vb vbp_cas s2 vin pfet_06v0 w=24u l=1.5u m=1
+MPC_BG3 vbg_raw vbp_cas s3 vin pfet_06v0 w=24u l=1.5u m=1
+
+MN_B1 sb sb gnd gnd nfet_06v0 w=4u l=6u m=1
+MN_B1OFF sb enb_int gnd gnd nfet_06v0 w=2u l=1u
+MN_B2 vbp_cas sb gnd gnd nfet_06v0 w=4u l=6u m=1
+MP_BCAS vbp_cas vbp_cas vin vin pfet_06v0 w=4u l=12u m=1
+MP_BCASOFF vbp_cas en_int vin vin pfet_06v0 w=4u l=1u
+
+MP_BA n3 va tail_bg vin pfet_06v0 w=40u l=1.5u m=2
+MP_BB n1 vb tail_bg vin pfet_06v0 w=40u l=1.5u m=2
+MN_BA n3 n3 gnd gnd nfet_06v0 w=20u l=8u m=1
+MN_BB n1 n3 gnd gnd nfet_06v0 w=20u l=8u m=1
+MN_B5 vbp_d n1 gnd gnd nfet_06v0 w=6u l=4u m=1
+MN_B5EN vbp en_int vbp_d gnd nfet_06v0 w=6u l=1u m=1
+MP_BGD vbp vbp vin vin pfet_06v0 w=12u l=6u m=2
+MN_BN1OFF n1 enb_int gnd gnd nfet_06v0 w=2u l=1u
+XC_BGC n1 gnd cap_mim_2f0ff c_width=45u c_length=45u m=1
+
+* Bandgap startup circuit
+MP_ST_EN st_top enb_int vin vin pfet_06v0 w=2u l=2u m=1
+XR_SPU1 st_top sp1 gnd ppolyf_u_3k r_width=1u r_length=1000u
+XR_SPU2 sp1 st_hi gnd ppolyf_u_3k r_width=1u r_length=1000u
+MN_STPD st_hi sb gnd gnd nfet_06v0 w=4u l=6u m=6
+MN_STOFF st_hi enb_int gnd gnd nfet_06v0 w=2u l=1u
+XR_SK1 vbp sk3 gnd ppolyf_u_3k r_width=1u r_length=100u
+MN_SK1 sk3 st_hi sk4 gnd nfet_06v0 w=2u l=2u m=1
+MN_SK2 sk4 en_int gnd gnd nfet_06v0 w=2u l=2u m=1
+
+XQ1 gnd gnd va pnp_10p00x10p00 m=1
+XQ2 gnd gnd e2 pnp_10p00x10p00 m=8
+XR_BG1 vb e2 gnd ppolyf_u_2k r_width=2u r_length=40u
+XQ3 gnd gnd e3 pnp_10p00x10p00 m=1
+XR_BG2 vbg_raw e3 gnd ppolyf_u_2k r_width=2u r_length=435u
+
+* ============================================================================
+* 3. Reference Gain Buffer (vbg_raw ~ 1.217 V -> vref33 = 3.300 V)
+* ============================================================================
+MN_RT tail_ref sb gnd gnd nfet_06v0 w=4u l=6u m=8
+MN_R1 rd1 vref_fb tail_ref gnd nfet_06v0 w=20u l=2u m=2
+MN_R2 rd2 vbg_raw tail_ref gnd nfet_06v0 w=20u l=2u m=2
+MP_R1 rd1 rd1 vin vin pfet_06v0 w=12u l=4u m=2
+MP_R2 rd2 rd1 vin vin pfet_06v0 w=12u l=4u m=2
+MP_ROFF rd2 en_int vin vin pfet_06v0 w=4u l=1u
+MP_ROUT vref33 rd2 vin vin pfet_06v0 w=22u l=1.0u m=1
+XR_RCM vref33 rcm_mid gnd ppolyf_u_3k r_width=1u r_length=50u
+XC_RCM rcm_mid rd2 cap_mim_2f0ff c_width=35u c_length=35u m=1
+XR_RF1 vref33 vref_fb gnd ppolyf_u_2k r_width=2u r_length=342u
+XR_RF2 vref_fb vref_gnd gnd ppolyf_u_2k r_width=2u r_length=200u
+MN_RFEN vref_gnd en_int gnd gnd nfet_06v0 w=20u l=0.6u m=1
+MN_RDIS vref33 enb_int gnd gnd nfet_06v0 w=10u l=1.5u m=1
+
+* ============================================================================
+* 4. External NR Noise Filter (R_NR ~ 1.8 MOhm) + Supply-Independent Fast-Charge
+* ============================================================================
+XR_NR vref33 nr gnd ppolyf_u_3k r_width=1u r_length=600u
+XR_FCISO vref33 fc_src gnd ppolyf_u_2k r_width=8u r_length=2u
+MP_FC nr fc_gb fc_src vin pfet_06v0 w=100u l=1.0u m=2
+MN_NRDIS nr enb_int gnd gnd nfet_06v0 w=6u l=2.5u m=1
+
+* Supply-independent constant-current integrating one-shot (zero negative kick, zero static IQ)
+MP_OS_EN os_s enb_int vin vin pfet_06v0 w=2u l=2u m=1
+MP_OS_CHG os_cap vbp os_s vin pfet_06v0 w=1u l=20u m=1
+XC_OS os_cap gnd cap_mim_2f0ff c_width=100u c_length=100u m=1
+MN_OSDIS os_cap enb_int gnd gnd nfet_06v0 w=10u l=1u m=1
+MP_FC_OFF fc_gb en_int vin vin pfet_06v0 w=4u l=1u
+MN_FC_PASS fc_gb en_int os_cap gnd nfet_06v0 w=4u l=1u
+MP_FC_PASS fc_gb enb_int os_cap vin pfet_06v0 w=4u l=1u
+
+* ============================================================================
+* 5. PVT-Tracking NMOS Cascode Bias (vsh) + Unity-Gain Folded-Cascode EA
+* ============================================================================
+MP_SH1 s_sh vbp vin vin pfet_06v0 w=4u l=12u m=1
+MPC_SH vsh vbp_cas s_sh vin pfet_06v0 w=4u l=2u m=1
+MN_SHD vsh vsh sb gnd nfet_06v0 w=8u l=2u m=1
+MN_SHOFF vsh enb_int gnd gnd nfet_06v0 w=2u l=1u
+XC_SH vsh gnd cap_mim_2f0ff c_width=25u c_length=25u m=1
+
+* Tail current ~ 46 uA (23 uA per side)
+MN_TAIL tail_ea sb gnd gnd nfet_06v0 w=8u l=6u m=32
+
+* Large-area long-L NMOS diff pair (inputs at 3.30 V) for ultra-low 1/f noise & high 5.5 V PSRR
+MN_INL dl nr tail_ea gnd nfet_06v0 w=100u l=2.5u m=6
+MN_INR dr vout tail_ea gnd nfet_06v0 w=100u l=2.5u m=6
+
+* Long-L folded-cascode top PMOS current sources (~33 uA each -> ~10 uA folded branch)
+MP_FC1 dl vbp vin vin pfet_06v0 w=60u l=6u m=9
+MP_FC2 dr vbp vin vin pfet_06v0 w=60u l=6u m=9
+MPC_FC1 n_fc1 vbp_cas dl vin pfet_06v0 w=60u l=2.0u m=1
+MPC_FC2 vea vbp_cas dr vin pfet_06v0 w=60u l=2.0u m=1
+
+* Long-L cascoded NMOS folded-cascode mirror load
+MN_FCL1 n_fcl1 n_fc1 gnd gnd nfet_06v0 w=16u l=12u m=2
+MN_FCL2 n_fcl2 n_fc1 gnd gnd nfet_06v0 w=16u l=12u m=2
+MN_FCLOFF n_fc1 enb_int gnd gnd nfet_06v0 w=2u l=1u
+MNC_FCL1 n_fc1 vsh n_fcl1 gnd nfet_06v0 w=30u l=1.5u m=1
+MNC_FCL2 vea vsh n_fcl2 gnd nfet_06v0 w=30u l=1.5u m=1
+MN_VEAOFF vea enb_int gnd gnd nfet_06v0 w=4u l=1u
+
+* ============================================================================
+* 6. Rail-to-Rail Inverting Stage 2 Driver with Local Transimpedance Feedback
+* ============================================================================
+MP_DRV vgate vea vin vin pfet_06v0 w=14u l=0.5u m=1
+MP_GOFF vgate en_int vin vin pfet_06v0 w=10u l=1u m=2
+MN_DRV vgate sb gnd gnd nfet_06v0 w=4u l=3u m=20
+XR_M2 vgate m2_mid gnd ppolyf_u_3k r_width=1u r_length=45u
+XC_M2 m2_mid vea cap_mim_2f0ff c_width=95u c_length=95u m=1
+
+* ============================================================================
+* 7. 12 mm 6V PMOS Pass Stage + Enabled Bleed + Active Shutdown Discharge
+* ============================================================================
+MP_PASS vout vgate vin vin pfet_06v0 w=100u l=0.5u m=120
+
+* Light enabled bleed (~7 uA) for crisp 0 mA no-load stability
+XR_BL vout bl_n gnd ppolyf_u_3k r_width=1u r_length=160u
+MN_BL bl_n en_int gnd gnd nfet_06v0 w=4u l=1u m=1
+
+* Active output discharge when disabled
+MN_DIS vout enb_int gnd gnd nfet_06v0 w=100u l=0.8u m=6
+
+.ends dut

@@ -1,0 +1,25 @@
+* bench: noise
+* Nominal (tt, 27 C) development bench: integrated output noise (10 Hz..100 kHz) at 4.30 V, 50 mA, C_NR = 100 nF.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" bjt_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" res_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" mimcap_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "/app/circuit.spi"
+.options device temp=27
+
+VSUP vin 0 DC 4.30 AC 1
+VEN en_src 0 DC 2.0
+REN en_src en 10k
+VGND gnd_d 0 DC 0
+XDUT vin vout en nr gnd_d dut
+RNR nr nr_c 10m
+CNR nr_c 0 100n
+RESR vout vo_c 10m
+COUT vo_c 0 10u
+ILOAD vout 0 DC 50m
+
+.noise v(vout) VSUP dec 10 10 100k
+.print noise format=csv file=noise.csv onoise
+.end

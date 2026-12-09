@@ -1,0 +1,23 @@
+* bench: line
+* GF180MCU 3.30 V / 100 mA RF LDO: single-DUT supply sweep (3.60..5.50 V) at __ILOAD__ and V_EN = __VEN__.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __RES__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __CAP__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "__CIRCUIT__"
+.options device temp=__TEMP__
+.param vin_s=3.60
+
+VSUP vin 0 DC {vin_s}
+VEN en_src 0 DC __VEN__
+REN en_src en 10k
+VGND gnd_d 0 DC 0
+XDUT vin vout en nr gnd_d dut
+CNR nr 0 100n
+COUT vout 0 10u
+ILOAD vout 0 DC __ILOAD__
+
+.dc vin_s 3.60 5.50 0.10
+.end

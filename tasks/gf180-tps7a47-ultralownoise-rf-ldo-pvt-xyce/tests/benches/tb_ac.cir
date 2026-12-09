@@ -1,0 +1,24 @@
+* bench: ac
+* GF180MCU 3.30 V / 100 mA RF LDO: single-DUT wideband PSRR (10 Hz..10 MHz) at __VIN__ V, __ILOAD__.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __RES__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __CAP__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "__CIRCUIT__"
+.options device temp=__TEMP__
+
+VSUP vin 0 DC __VIN__ AC 1
+VEN en_src 0 DC 2.0
+REN en_src en 10k
+VGND gnd_d 0 DC 0
+XDUT vin vout en nr gnd_d dut
+RNR nr nr_c 10m
+CNR nr_c 0 __CNR__
+RESR vout vo_c 10m
+COUT vo_c 0 10u
+ILOAD vout 0 DC __ILOAD__
+
+.ac dec 10 10 10meg
+.end

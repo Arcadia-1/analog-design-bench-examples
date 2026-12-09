@@ -1,0 +1,40 @@
+ref70_step
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+model isource isource
+
+vdd    (vin   0) vsource dc=__VDD__
+vensrc (ensrc 0) vsource dc=__VDD__
+ren    (ensrc en) sg13g2_default_mod_r r=10k
+cnr    (nr    0) sg13g2_default_mod_c c=100n
+cload  (vout  0) sg13g2_default_mod_c c=10n
+iload  (vout  0) isource dc=0
+xdut   (vin 0 vout nr en) voltage_ref
+
+control
+  options temp=__TEMP__ tran_method="gear2"
+  analysis target op
+
+  // Bidirectional 0 -> +5 mA -> 0 -> -5 mA -> 0 load step across 0 pF .. 1 uF zero-ESR loads
+  alter instance("iload") type="pwl" wave=[0, 0, 5u, 0, 5.5u, 5m, 25u, 5m, 25.5u, 0, 45u, 0, 45.5u, -5m, 65u, -5m, 65.5u, 0, 95u, 0]
+
+  alter instance("cload") c=0
+  analysis tr_0p tran stop=95u step=200n maxstep=500n icmode="op"
+
+  alter instance("cload") c=100p
+  analysis tr_100p tran stop=95u step=200n maxstep=500n icmode="op"
+
+  alter instance("cload") c=10n
+  analysis tr_10n tran stop=95u step=200n maxstep=500n icmode="op"
+
+  alter instance("cload") c=1u
+  analysis tr_1u tran stop=95u step=200n maxstep=500n icmode="op"
+endc

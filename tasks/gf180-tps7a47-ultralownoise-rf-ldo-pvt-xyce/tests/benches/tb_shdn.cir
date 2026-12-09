@@ -1,0 +1,34 @@
+* bench: shdn
+* GF180MCU 3.30 V / 100 mA RF LDO: shutdown supply sweep (3.60..5.50 V) at V_EN = 0.0 V and 0.4 V.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __RES__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __CAP__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "__CIRCUIT__"
+.options device temp=__TEMP__
+.param vin_s=3.60
+
+* Copy 1: V_EN = 0.0 V via 10 kOhm
+VSUP_S0 vin_s0 0 DC {vin_s}
+VEN_S0 en_ss0 0 DC 0.0
+REN_S0 en_ss0 en_s0p 10k
+VGND_S0 gnd_s0 0 DC 0
+XDUT_S0 vin_s0 vo_s0 en_s0p nr_s0 gnd_s0 dut
+CNR_S0 nr_s0 0 100n
+COUT_S0 vo_s0 0 10u
+RBL_S0 vo_s0 0 100k
+
+* Copy 2: V_EN = 0.4 V via 10 kOhm
+VSUP_S4 vin_s4 0 DC {vin_s}
+VEN_S4 en_ss4 0 DC 0.4
+REN_S4 en_ss4 en_s4p 10k
+VGND_S4 gnd_s4 0 DC 0
+XDUT_S4 vin_s4 vo_s4 en_s4p nr_s4 gnd_s4 dut
+CNR_S4 nr_s4 0 100n
+COUT_S4 vo_s4 0 10u
+RBL_S4 vo_s4 0 100k
+
+.dc vin_s 3.60 5.50 0.10
+.end

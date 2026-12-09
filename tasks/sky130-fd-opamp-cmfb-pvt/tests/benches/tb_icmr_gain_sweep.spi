@@ -33,7 +33,7 @@ set appendwrite
 foreach v {{VCM_LIST}}
   alter vcms dc = $v
   op
-  write {{RAW}} v(outp) v(outn) v(cms)
+  write {{RAW}} v(outp) v(outn) v(cms) i(vap) i(van)
   ac lin 1 {{F_LOW}} {{F_LOW}}
   write {{RAW}} v(outp) v(outn)
 end

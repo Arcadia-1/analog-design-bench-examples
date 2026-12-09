@@ -1,0 +1,23 @@
+* bench: cap_stab
+* GF180MCU 3.30 V / 100 mA RF LDO: single-DUT 0 mA capacitive stability under 50 mV supply step.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __RES__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __CAP__
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "__CIRCUIT__"
+.options device temp=__TEMP__
+
+VSUP vin 0 PWL(0 4.30 50u 4.30 51u 4.35 150u 4.35 151u 4.30 350u 4.30)
+VEN en_src 0 DC 2.0
+REN en_src en 10k
+VGND gnd_d 0 DC 0
+XDUT vin vout en nr gnd_d dut
+RNR nr nr_c 10m
+CNR nr_c 0 __CNR__
+RESR vout vo_c __ESR__
+COUT vo_c 0 __COUT__
+
+.tran 1u 350u 0 1u
+.end

@@ -1,0 +1,40 @@
+ref70_start
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+model isource isource
+
+vdd    (vin   0) vsource dc=__VDD__
+vensrc (ensrc 0) vsource dc=__VDD__
+ren    (ensrc en) sg13g2_default_mod_r r=10k
+cnr    (nr    0) sg13g2_default_mod_c c=100n
+cload  (vout  0) sg13g2_default_mod_c c=10n
+iload  (vout  0) isource dc=0
+xdut   (vin 0 vout nr en) voltage_ref
+
+control
+  options temp=__TEMP__ tran_method="gear2"
+  analysis target op
+
+  // 1. Cold power-up from zero initial conditions (uic) into C_NR = 100 nF & C_L = 10 nF
+  alter instance("vdd") type="pulse" val0=0 val1=__VDD__ delay=10u rise=20u
+  alter instance("vensrc") type="pulse" val0=0 val1=__VDD__ delay=10u rise=20u
+  analysis tr_cold tran stop=25m step=50u maxstep=200u icmode="uic"
+
+  // 2. Enable turn-on from steady shutdown (en: 0 -> V_DD) into C_NR = 100 nF & C_L = 10 nF
+  alter instance("vdd") type="dc" dc=__VDD__
+  alter instance("vensrc") type="pulse" val0=0 val1=__VDD__ delay=20u rise=10u
+  analysis tr_en tran stop=25m step=50u maxstep=200u icmode="op"
+
+  // 3. Live enable shutdown (en: V_DD -> 0) from active steady-state into C_NR = 100 nF & C_L = 10 nF
+  alter instance("vdd") type="dc" dc=__VDD__
+  alter instance("vensrc") type="pulse" val0=__VDD__ val1=0 delay=20u rise=10u
+  analysis tr_off tran stop=5m step=20u maxstep=100u icmode="op"
+endc

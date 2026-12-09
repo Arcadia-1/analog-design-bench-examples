@@ -1,0 +1,23 @@
+* bench: cap_stab
+* Nominal (tt, 27 C) development bench: 0 mA stability at 10 uF / 100 mOhm, C_NR = 100 nF.
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" bjt_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" res_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" mimcap_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "/app/circuit.spi"
+.options device temp=27
+
+VSUP vin 0 PWL(0 4.30 50u 4.30 51u 4.35 150u 4.35 151u 4.30 350u 4.30)
+VEN en_src 0 DC 2.0
+REN en_src en 10k
+VGND gnd_d 0 DC 0
+XDUT vin vout en nr gnd_d dut
+RNR nr nr_c 10m
+CNR nr_c 0 100n
+RESR vout vo_c 100m
+COUT vo_c 0 10u
+
+.tran 1u 350u 0 1u
+.end

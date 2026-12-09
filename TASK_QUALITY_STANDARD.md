@@ -15,6 +15,7 @@ Every item must hold. The sections below explain each one.
 - [ ] Claimed PVT or Monte Carlo coverage is the complete declared product; a representative subset is stated as such in the spec.
 - [ ] Hidden benches use conditions or stimuli the public benches do not show.
 - [ ] Every external input (clock, bias, reference, signal source) has a finite source impedance, and the power it delivers is metered.
+- [ ] For CMOS op-amps, OTAs, voltage buffers, and comparators, explicitly check DC input bias current (`|I_in|`) or input resistance (`R_in`) across the declared ICMR so resistive input dividers/attenuators cannot bypass high-impedance or rail-to-rail input requirements.
 - [ ] For an amplifier graded open loop (op amp, OTA), open-loop gain, CMRR and PSRR benches set its operating point by DC feedback.
 - [ ] Settling and recovery are measured against a target the bench fixes in advance (the commanded value, or the output of an undisturbed copy of the circuit), not against the value the design's output ends up at.
 - [ ] `check_circuit.py` runs before simulation and a failure scores 0; nothing recognizes or scores topology.
@@ -109,6 +110,7 @@ tasks.
 - ngspice does not provide a reliable PSS/PNoise or intrinsic-MOS transient-noise flow for oscillator signoff. Oscillator phase noise, phase-noise FoM, and flicker-noise corner must not be hard-scored from transient FFT results.
 - External clocks should normally use a finite 50 ohm source resistance so abnormal drive current and clock-delivery energy remain observable. Any exception must preserve an equivalent electrical guardrail.
 - The same applies to external reference voltages and bias inputs: give them a finite source impedance and measure the current they deliver, so a design cannot draw unmetered power from an ideal source.
+- For CMOS op-amps, OTAs, voltage buffers, and comparators, explicitly check DC input bias current (`|I_in|`) or input resistance (`R_in`) across the declared input common-mode range (for example `<= 100 nA` to `<= 1 uA` depending on topology/voltage class). Metering input signal power `P_sig` alone can miss resistive input dividers or voltage-attenuating networks when `P_sig` limits are in the microwatt range; an explicit `|I_in|` / `R_in` check closes this loophole.
 
 ## Reference physical plausibility
 

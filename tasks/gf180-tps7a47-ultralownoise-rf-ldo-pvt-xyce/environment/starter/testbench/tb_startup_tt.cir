@@ -1,0 +1,24 @@
+* bench: startup
+* Nominal (tt, 27 C) development bench: cold uic enable wake-up & disable (4.30 V, C_NR = 100 nF, 10 mA).
+.include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" bjt_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" res_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" mimcap_typical
+.lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" cap_mim
+.include "/app/circuit.spi"
+.options device temp=27
+
+VSUP_100n vin_100n 0 DC 4.30
+VEN_100n en_s100n 0 PWL(0 0 50u 0 52u 2.0 1.2m 2.0 1.202m 0 1.8m 0)
+REN_100n en_s100n en_100n 10k
+VGND_100n gnd_100n 0 DC 0
+XDUT_100n vin_100n vo_100n en_100n nr_100n gnd_100n dut
+RNR_100n nr_100n nrc_100n 10m
+CNR_100n nrc_100n 0 100n
+RESR_100n vo_100n voc_100n 10m
+COUT_100n voc_100n 0 10u
+RL_100n vo_100n 0 330
+
+.tran 2u 1.8m 0 2u uic
+.end

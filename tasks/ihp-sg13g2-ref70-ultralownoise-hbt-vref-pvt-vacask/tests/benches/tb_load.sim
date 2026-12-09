@@ -1,0 +1,39 @@
+ref70_load
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+model isource isource
+
+vdd    (vin   0) vsource dc=vsup
+vensrc (ensrc 0) vsource dc=vsup
+ren    (ensrc en) sg13g2_default_mod_r r=10k
+cnr    (nr    0) sg13g2_default_mod_c c=100n
+cload  (vout  0) sg13g2_default_mod_c c=10n
+iload  (vout  0) isource dc=il_dc
+xdut   (vin 0 vout nr en) voltage_ref
+
+control
+  var vsup=3.0 il_dc=0
+
+  // Smooth monotone supply sweep (3.3 -> 3.0 -> 2.5 -> 1.8 V) at 0 mA and +5 mA (outer sweep temp!)
+  sweep temp option="temp" values=[__EDGE_TEMPS__]
+    sweep vsup variable="vsup" values=[__LOAD_SUPPLIES__]
+      analysis l0 op
+
+  var il_dc=__LOAD__
+  sweep temp option="temp" values=[__EDGE_TEMPS__]
+    sweep vsup variable="vsup" values=[__LOAD_SUPPLIES__]
+      analysis lp op
+
+  var il_dc=-__LOAD__
+  sweep temp option="temp" values=[__EDGE_TEMPS__]
+    sweep vsup variable="vsup" values=[__SUPPLIES__]
+      analysis ln op
+endc

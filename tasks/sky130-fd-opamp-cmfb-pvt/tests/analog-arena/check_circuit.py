@@ -54,6 +54,13 @@ PUBLIC_MOS_MIN_LENGTH_UM = {
     "sky130_fd_pr__nfet_g5v0d10v5": 0.5,
     "sky130_fd_pr__pfet_g5v0d10v5": 0.5,
 }
+# Opt-in Sky130 PDK passive geometry bounds (--enforce-sky130-passive-geometry).
+SKY130_MIM_MIN_UM = 2.0
+SKY130_MIM_MAX_UM = 30.0
+SKY130_POLY_RES_MIN_W_UM = 0.35
+SKY130_POLY_RES_MAX_W_UM = 100.0
+SKY130_POLY_RES_MIN_L_UM = 0.5
+SKY130_POLY_RES_MAX_L_UM = 2000.0
 
 
 def circuit_lines(path: Path) -> list[str]:
@@ -270,7 +277,46 @@ def matches_mos_bin(length_m: float, width_m: float, bins: list[dict]) -> bool:
     )
 
 
-def sky130_geometry_violations(text: str, geometry: dict) -> list[str]:
+def sky130_passive_geometry_violations(text: str) -> list[str]:
+    """Check opt-in Sky130 PDK MIM capacitor and poly resistor geometry bounds (um)."""
+    target = x_target(text)
+    parameters = assignments(spice_words(text)[1:])
+    violations = []
+    if target.startswith("sky130_fd_pr__cap_mim_"):
+        w = parameters.get("w", 2.0)
+        l = parameters.get("l", 2.0)
+        if not (SKY130_MIM_MIN_UM <= w <= SKY130_MIM_MAX_UM):
+            violations.append(
+                f"{target} w={w:g}um is outside modeled MIM range "
+                f"[{SKY130_MIM_MIN_UM:g}, {SKY130_MIM_MAX_UM:g}]um"
+            )
+        if not (SKY130_MIM_MIN_UM <= l <= SKY130_MIM_MAX_UM):
+            violations.append(
+                f"{target} l={l:g}um is outside modeled MIM range "
+                f"[{SKY130_MIM_MIN_UM:g}, {SKY130_MIM_MAX_UM:g}]um"
+            )
+    elif target.startswith("sky130_fd_pr__res_") and "_po" in target:
+        w = parameters.get("w", 1.0)
+        l = parameters.get("l", 1.0)
+        if not (SKY130_POLY_RES_MIN_W_UM <= w <= SKY130_POLY_RES_MAX_W_UM):
+            violations.append(
+                f"{target} w={w:g}um is outside modeled poly-resistor width range "
+                f"[{SKY130_POLY_RES_MIN_W_UM:g}, {SKY130_POLY_RES_MAX_W_UM:g}]um"
+            )
+        if not (SKY130_POLY_RES_MIN_L_UM <= l <= SKY130_POLY_RES_MAX_L_UM):
+            violations.append(
+                f"{target} l={l:g}um is outside modeled poly-resistor length range "
+                f"[{SKY130_POLY_RES_MIN_L_UM:g}, {SKY130_POLY_RES_MAX_L_UM:g}]um"
+            )
+    return violations
+
+
+def sky130_geometry_violations(
+    text: str,
+    geometry: dict,
+    *,
+    per_finger_width: bool = False,
+) -> list[str]:
     target = x_target(text)
     parameters = assignments(spice_words(text)[1:])
     violations = []  # integral multiplicities are checked on every X line by multiplicity_violations
@@ -283,14 +329,23 @@ def sky130_geometry_violations(text: str, geometry: dict) -> list[str]:
                 f"{target} l={length:g}um is below published minimum l={minimum_length:g}um"
             )
         if length > 0 and width > 0 and fingers > 0:
-            # The pinned ngspice-46 runs without compatibility mode or wnflag;
-            # INPgetModBin therefore uses total W, without dividing by nf.
+            # Under ngbehavior=hsa (opt-in --sky130-per-finger-width), BSIM4
+            # INPgetModBin selects the model bin by per-finger width w/nf.
+            # Without compatibility mode or wnflag, it uses total W.
+            bin_width = width / fingers if per_finger_width else width
             bins = geometry["model_bins"][wrapper["model"]]
-            if not matches_mos_bin(length * 1e-6, width * 1e-6, bins):
-                violations.append(
-                    f"{target} l={length:g}um w={width:g}um is outside modeled range; "
-                    f"no matching {wrapper['model']} bin"
-                )
+            if not matches_mos_bin(length * 1e-6, bin_width * 1e-6, bins):
+                if per_finger_width:
+                    violations.append(
+                        f"{target} l={length:g}um w={width:g}um nf={fingers:g} "
+                        f"(w/nf={bin_width:g}um) is outside modeled range; "
+                        f"no matching {wrapper['model']} bin"
+                    )
+                else:
+                    violations.append(
+                        f"{target} l={length:g}um w={width:g}um is outside modeled range; "
+                        f"no matching {wrapper['model']} bin"
+                    )
     if target.startswith("sky130_fd_pr__cap_mim_") and "mf" in parameters:
         violations.append(
             f"{target} continuous wrapper does not declare mf; "
@@ -346,6 +401,16 @@ def main() -> int:
         "--enforce-sky130-geometry",
         action="store_true",
         help="enforce known modeled MOS ranges and integral multiplicities",
+    )
+    parser.add_argument(
+        "--sky130-per-finger-width",
+        action="store_true",
+        help="check SKY130 MOS model bins against per-finger width w/nf (ngbehavior=hsa)",
+    )
+    parser.add_argument(
+        "--enforce-sky130-passive-geometry",
+        action="store_true",
+        help="enforce Sky130 PDK MIM cap (2..30um) and poly resistor (w<=100um, l<=2000um) geometry bounds",
     )
     pdk_policy = parser.add_mutually_exclusive_group()
     pdk_policy.add_argument(
@@ -461,7 +526,14 @@ def main() -> int:
                 for reason in mos_instance_violations(target, words[1:]):
                     violations.append((number, reason, text))
             if args.enforce_sky130_geometry:
-                for reason in sky130_geometry_violations(text, geometry):
+                for reason in sky130_geometry_violations(
+                    text,
+                    geometry,
+                    per_finger_width=args.sky130_per_finger_width,
+                ):
+                    violations.append((number, reason, text))
+            if args.enforce_sky130_passive_geometry:
+                for reason in sky130_passive_geometry_violations(text):
                     violations.append((number, reason, text))
             pins = local_pins.get(target, pdk_pins.get(target))
             if pins is not None:

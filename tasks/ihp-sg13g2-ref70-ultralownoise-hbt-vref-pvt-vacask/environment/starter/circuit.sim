@@ -1,0 +1,7 @@
+// Starter stub for the 1.250 V ultra-low-noise curvature-compensated SiGe HBT
+// bandgap voltage reference. Replace with your complete transistor-level design.
+subckt voltage_ref (vin vss vout nr en)
+  r_stub_out (vout vss vss) rppd w=1u l=50u
+  r_stub_nr  (nr   vss vss) rppd w=1u l=50u
+  r_stub_en  (en   vss vss) rhigh w=0.5u l=100u
+ends
