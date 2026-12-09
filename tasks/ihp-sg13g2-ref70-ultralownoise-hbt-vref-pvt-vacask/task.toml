@@ -4,7 +4,7 @@ artifacts = ["/app/circuit.sim"]
 [task]
 name = "analog-arena/ihp-sg13g2-ref70-ultralownoise-hbt-vref-pvt-vacask"
 description = "Design a 1.250 V ultra-low-noise, curvature-compensated SiGe HBT bandgap voltage reference with external noise-reduction (NR) filter pin, enable (EN) shutdown, low dropout (1.80 V), wideband PSRR, and bidirectional +/-5 mA Class-AB output buffer stable across 0 pF to 1 uF zero-ESR capacitive loads in IHP SG13G2 BiCMOS (2.5-3.3 V nominal supply, -40 C to +125 C), written as a VACASK netlist."
-authors = [{ name = "Analog Arena" }]
+authors = [{ name = "Zhishuai Zhang" }]
 
 [metadata]
 category = "Hardware, Embedded, and Low-Level Systems"

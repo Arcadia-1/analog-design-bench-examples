@@ -4,7 +4,7 @@ artifacts = ["/app/circuit.spi"]
 [task]
 name = "analog-arena/sky130-fd-opamp-cmfb-pvt"
 description = "Design a Sky130 fully differential op amp with continuous-time common-mode feedback that meets op-amp signoff limits on gain, unity-gain frequency, stability, slew, settling, swing, rejection, noise, distortion, offset and supply current across PVT, load and mismatch."
-authors = [{ name = "Token Zhang" }]
+authors = [{ name = "Zhishuai Zhang" }]
 
 [metadata]
 category = "Hardware, Embedded, and Low-Level Systems"

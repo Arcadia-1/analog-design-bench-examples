@@ -1,6 +1,6 @@
 # Analog Design Bench V3 — Task Authoring Pitfalls & Anti-Cheat Guide
 
-A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairness traps, and Harbor packaging mistakes uncovered across hundreds of multi-round adversarial task reviews. Read this alongside [`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md) before authoring or reviewing a new task.
+A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairness traps, and Harbor packaging mistakes uncovered across hundreds of multi-round adversarial task reviews. Read this alongside [`TASK_QUALITY_STANDARD.md`](../TASK_QUALITY_STANDARD.md) before authoring or reviewing a new task.
 
 ---
 
@@ -47,6 +47,18 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Pitfall:** Putting high-Z shutdown states (which need a slightly larger `gshunt` and stepped continuation) or steep hysteretic VTC sweeps in the same `.dc` deck as precision active-mode sweeps causes spurious convergence failures on legal submissions.
 - **Fix:** Separate high-Z shutdown DC benches (with appropriate `gshunt` and ascending supply/temperature stepping) from active precision DC benches, and split steep/bistable VTC sweeps into non-bifurcating low and high decks.
 
+### 1.8 ngspice `ngbehavior=hsa` Silent Global-`0` Aliasing of Formal Port `gnd`
+- **Pitfall:** Under `set ngbehavior=hsa` (required for Sky130), naming a top-level `.subckt` ground port `gnd` causes ngspice to silently alias it to global node `0`, bypassing any `0 V` return ammeter (`Vgnd`) and blinding DUT KCL checks.
+- **Fix:** Name the DUT ground pin `vss` and statically forbid `0`, `gnd`, `gnd!`, `0.0`, `.0`, and `00` in `check_circuit.py`—or isolate a legacy `gnd` port via `with_isolated_gnd_port()` before metering `i(vgnd)`.
+
+### 1.9 ngspice `MAXWARNS` SOA Blinding, `altermod` Loop Overhead, & Plot Accumulation
+- **Pitfall:** Leaving `vbs_max=0.4` in ngspice with a `maxwarns` cap and post-filtering `0.40–0.75 V` switching warnings in Python allows 200–500 benign transient warnings to saturate ngspice's global per-check warning counter, **silently blinding real `> 0.9 V` forward bias or `> 6 V` gate breakdown later in the run**. Conversely, injecting thousands of redundant `altermod` lines inside a `foreach` loop or between consecutive `tran` commands—or running dozens of `.op`/`tran` analyses without `destroy all`—inflates runtime by 2–5× and triggers timeouts.
+- **Fix:** Switch transient SOA limits **natively inside `.control` via `altermod`** (relax once before a consecutive `tran` block and restore DC limits before `op`/`dc`/`ac`/`.endc`), fail closed on the first SOA warning with zero Python post-filtering, add `destroy all` between chained analyses, and set `rs=1` without `pd_max=1e99` on `NWELL_SOA` models to prevent ngspice-47 `Pd=inf` spam.
+
+### 1.10 Loose `.option` KCL Drift & Xyce Stepped `.op` Convergence Stalls
+- **Pitfall:** Combining loose DC tolerances (`gmin=1e-11 reltol=1e-3`) with signoff transforms (`with_xhigh_po_tc` + `with_nwell_soa`) can introduce `~70 nA` of numerical KCL error on completely legal zero-global-ground netlists. In Xyce 7.10, toggling `sel` and input polarity back-and-forth across stepped `.op` points causes frequent Newton stalls, and `continuation=gmin` is an invalid retry option.
+- **Fix:** Tighten precision DC KCL benches to `.option gmin=1e-12 reltol=1e-5 abstol=1e-13 vntol=1e-7` (cutting numerical KCL drift by `> 100×`). On Xyce multi-state DC benches, group steps smoothly by `(sel, polarity)` (or split by `sel`) and use verified Xyce 7.10 convergence options (`.options nonlin searchmethod=1 maxstep=300`, `voltlim=0`, stepped `gmin`).
+
 ---
 
 ## 2. Anti-Cheat & Electrical Measurement Loopholes
@@ -64,9 +76,12 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **How to test:** Add a `resistive-input-divider` mutant/exploit on CMOS op-amps, OTAs, voltage buffers, and comparators.
 - **Fix:** Explicitly check DC input bias current (`|I_in|`, typically `<= 100 nA` to `<= 1 µA`) or DC input resistance (`R_in`) across the entire declared input common-mode range.
 
-### 2.3 Fake Hysteresis via Asymmetric RC Lag
-- **Pitfall:** Testing comparator/supervisor hysteresis with a single ramp rate (e.g., `0.005 mV/ns`) can be cheated by an asymmetric `~15 µs` RC delay network with `< 0.1 mV` of real DC hysteresis.
-- **Fix:** Measure hysteresis at **two ramp rates separated by at least `10×`** (e.g., `0.005 mV/ns` and `0.0005 mV/ns`, or `500 ns` and `5–10 µs`) directly at the DUT pins, requiring both rates to stay within the declared hysteresis band.
+### 2.3 Fake Hysteresis via RC Lag & Deep-OFF PMOS Pseudoresistor + MOSCAP
+- **Pitfall:** A single ramp rate—or even a `10×`–`10,000×` dual ramp (`500 ns` vs. `5 µs`–`2.2 s`)—can be defeated by zero-DC-hysteresis AC-coupled capacitive feedback. Poly-resistor + MIM networks reach `tau ~ 15 ms`, a single deep-OFF PMOS pseudoresistor + MOSCAP reaches `tau ~ 10–25 s` (defeating `2.2 s`), and `6×` series zero-Vgs PMOS pseudoresistors + static offset reach `tau ~ 1600 s` (defeating even a single-polarity `250 s` ramp!).
+- **How to test:** Build a zero-DC-hysteresis (`0.00 mV` bidirectional `.dc`) comparator with deep-OFF / series zero-Vgs PMOS pseudoresistors + MIM/MOSCAP AC feedback and static offset; verify it scores `0.0`.
+- **Fix:** Combine both defenses (negligible runtime overhead using coarse `tmax`):
+  1. **Dual-start-polarity ramps (`LO → HI → LO` AND `HI → LO → HI`) with start-polarity invariance** (`max(|V_TH+(fwd) - V_TH+(rev)|, |V_TH-(fwd) - V_TH-(rev)|) <= 5 mV`)—mathematically unbreakable even for `R_pseudo = ∞`, because DC OP resets any floating AC-coupled capacitor to zero regardless of starting output polarity.
+  2. **Quasi-static sustained hold / `>= 220–250 s` ultra-slow ramp (`1,000,000×` rate separation)** or two-offset-point static bistability hold (`V_mid ± V_HYS,min/2`) with explicit rate-invariance `|V_HYS(fast) - V_HYS(slow)| <= 10–20 mV` under `.option gmin=1e-12` + `with_nwell_soa`.
 
 ### 2.4 Unloaded-Only Output Passivity Missing Loaded Oscillation
 - **Pitfall:** Checking `Re(Z_out) > 0` (or `Re(Y_port) > 0`) only at `I_load = 0 mA` up to `20 MHz` misses output-stage oscillations at `15–40 MHz` under full load (`I_load = ±I_max`, `C_L = 10–40 pF`), where output-transistor `g_m` increases `~10×`.
@@ -120,6 +135,22 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Pitfall:** Checking matched dual current sources (`I_REF1`, `I_REF2`) at only one load or with an asymmetric single-channel denominator hides compliance-dependent mismatch. Similarly, checking only a lower `V_OH` bound on open-drain/level-shifted outputs misses high-voltage domain leakage pushing a `1.8 V` output rail above `V_PU`.
 - **Fix:** Verify dual-output ratio mismatch `|I1 - I2| / (0.5 * |I1 + I2|)` across low, mid, and high compliance loads plus asymmetric loads; on level-shifted/open-drain outputs, enforce both upper and lower settled bounds (e.g., `0.95–1.05 * V_PU`) plus low-rail Hi-Z `|I_OH|` leakage.
 
+### 2.17 Signal-Gated & Swing-Gated Active-Power Boosters (`(0,0)` Quiescent-Only `I_DD`)
+- **Pitfall:** Metering `I_DD` only at the quiescent `(0, 0)` point—or omitting `I_DD` from large-signal DC swing sweeps (`dc_sw_p`/`dc_sw_n`) and active transient benches—lets a pure-MOS-gate window/swing detector throttle bias at idle and unleash `3–5×` excess supply current (`20–39 mA`) on every active bandwidth, linearity, CMRR, and swing check while still scoring `1.0`.
+- **How to test:** Add a zero-gate-current differential/swing window detector that dumps `+10–20 mA` when `|V_in|` or `|V_out - V_mid|` exceeds threshold; verify it fails Check `power`.
+- **Fix:** Bound net active `I_DD` (subtracting only passive load sourcing current `max(0, (V_out - V_ref)/R_L)`) across **all** DC grid/swing sweeps and **all** active transient benches (`twotone`, `squarer`, `step`, `mod`), never relying solely on quiescent `(0,0)` `I_Q` or signed `I(vdd) + I(en)` sums.
+
+### 2.18 Unmetered Differential Input Common-Mode Current (`|I_in_cm|`) & Active Open-Drain Pull-Up (`i(vpu)`) Harvesting
+- **Pitfall:** Measuring differential input termination `R_IN` solely from `0.5 * (I_dn - I_dp)` without bounding `|I_dp + I_dn|` allows replacing a floating `100 Ω` termination with two `50 Ω` shunts to `vss`, letting a deleted-NMOS PMOS-only receiver sink `18–29 mA` of common-mode input current (even in shutdown!) and score `1.0`. Similarly, metering open-drain pull-up leakage `i(vpu)` only in static idle lets a state-gated harvester draw microamps from `vpu` during active HIGH intervals.
+- **Fix:** Bound `|I(in_p) + I(in_n)|` across active DC, wide-`V_ICM`, shutdown, and transient benches (via `0 V` ammeters), check `R_IN` across modes and polarities, and meter `avg(|I(vpu)|)` across all settled HIGH intervals of active transient benches.
+
+### 2.19 Structural & Functional Bypass Templates (OTA `in_n`/`r_o`, External `C_hold`, Internal LPF, Hi-Z Bus Cap, Modulo Skew, Live Wake-Up)
+- **Ignored `in_n` / low-`r_o` OTA bypass:** When every closed-loop bench ties `in_n = vout` and the open-loop `g_m` bench holds `in_n = V_mid` with a low-Ω load to `V_mid`, an open-loop voltage buffer + gated T-switch completely ignoring `in_n` (`R_out ~ 150 Ω`) can score `1.0`. **Fix:** Test inverting `in_n` sweep, shifted-CM `in_n = V_mid + Δ`, and high-`r_o` output compliance (`R_load` returned to `V_mid ± 0.5 V`).
+- **Hidden internal `C_hold`:** Sample/track-and-hold tasks can be cheated with an internal latch/MIM unless the verifier applies a **bottom-plate perturbation** (e.g., `+100 mV` step on `c_hold` bottom plate during HOLD) proving `vout` tracks external `c_hold`.
+- **Internal buffer RC LPF hiding single-edge ripple:** In charge-pump F-to-V / PLL tasks, checking only `V_pp(vout)` misses an internal RC LPF hiding `2×` ripple on `cp_out`. **Fix:** Bound `max(V_pp(vout), V_pp(cp_out))` and rising/falling charge-packet symmetry (`Q_up` vs. `Q_dn`).
+- **Unchecked Hi-Z bus capacitance & modulo-period clock skew:** Multipoint bus transceivers need `10 MHz` `.ac` Hi-Z `C_pin` / `C_AB` bounds in both RX and shutdown; periodic clock buffers must **unwrap `t_PD`** against a known edge reference so a full 1-cycle delay on one channel cannot pass skew checks.
+- **Concurrent sub-block gating & live enable wake-up:** Multi-block ICs (e.g., VCO + phase comparator) must verify concurrent VCO swing during Phase-2 comparator checks, and enable-controlled regulators/references must verify **live `en: V_IN → 0 → V_IN` wake-up under steady `V_IN`** (not just `0 V` cold ramp) without conflating compliance and `V_IL` in one DC step.
+
 ---
 
 ## 3. Physical Reliability (SOA) & Passive Plausibility
@@ -129,8 +160,8 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Fix:** Enforce tighter steady-state DC limits (**`2.1 V` `Vgs`/`Vgd`/`Vds`, `2.5 V` `Vgb`** on Sky130 1.8 V MOS; PDK-appropriate DC limits on GF180/IHP) while reserving higher headroom (**`2.5 V` / `3.5 V`**) strictly for short transient overshoots.
 
 ### 3.2 Sky130 Global-`0` PMOS N-Well SOA, `t=0` DCOP Check, & Fair Transient Switching Window
-- **Pitfall:** Comparing `v(vss) - v(b)` instead of global substrate `v(0) - v(b)` misses n-well-to-substrate forward bias when a subcircuit renames or floats local `vss`. Conversely, clamping transient switching-node `vbs`/`vbd` to `<= 0.40 V` unfairly kills standard 4T `nand2` / 6T `nor2` CMOS logic due to brief Miller/feedthrough glitches—while applying loose `0.65–0.75 V` across the **entire** `.tran` plot (including `t=0`) lets devices sit in steady-state forward bias at DCOP.
-- **Fix:** Enforce unconditional global-`0` n-well SOA (`v(0) - v(b) <= 0.40 V` at DC) across all nested subcircuits, enforce strict `0.40 V` DC pn-junction SOA specifically at the **`t = 0` DCOP point** of every non-UIC `.tran` plot, and allow a fair **`0.65–0.75 V`** window strictly for `t > 0` transient switching glitches. Always verify vertical PNP collector-to-substrate (`c == 0`) where required by the PDK.
+- **Pitfall:** Comparing `v(vss) - v(b)` instead of global substrate `v(0) - v(b)` misses n-well-to-substrate forward bias when a subcircuit renames or floats local `vss`. Conversely, clamping transient switching-node `vbs`/`vbd` to `<= 0.40 V` unfairly kills standard 4T `nand2` / 6T `nor2` CMOS logic due to brief Miller/feedthrough glitches—leading authors to hide artificial MIM snubber caps on digital gates in `solution/` and `alts/`—while applying loose `0.65–0.75 V` across the **entire** `.tran` plot (including `t=0`) lets devices sit in steady-state forward bias at DCOP.
+- **Fix:** Enforce unconditional global-`0` n-well SOA (`v(0) - v(b) <= 0.40 V` at DC, `rs=1`, no `pd_max=1e99`) across all nested subcircuits, enforce strict `0.40 V` DC pn-junction SOA at `op`/`dc` and the **`t = 0` DCOP point** of every non-UIC `.tran` plot, and allow a fair **`0.65–0.75 V`** window strictly for `t > 0` transient switching glitches via native `.control altermod` (zero Python post-filtering, zero artificial digital gate snubbers in `solution/` or `alts/`). Always verify vertical PNP collector-to-substrate (`c == 0`) where required by the PDK.
 
 ### 3.3 Ideal R/C Budgets & PDK Passive Geometry Bounds
 - **Pitfall:** Unbounded ideal capacitors (`35 pF+` decoupling/Miller caps) or resistor dividers (`180 kΩ / 20 kΩ` across `VDD–VSS`) let designs cheat area/bandwidth trade-offs. Even with PDK passives, a single `144 µm × 144 µm` Sky130 MIM cap exceeds the `30 µm` model validity limit, and a `w=1000 µm, l=0.35 µm` poly resistor can act as a sneaky low-ohmic jumper.
@@ -140,17 +171,27 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 
 ## 4. Verifier Fairness & False-Rejection Traps
 
-### 4.1 Public vs. Hidden Testbench Parity
-- **Pitfall:** Public `starter/testbench/` uses `0 Ω` supplies or simplified loads while hidden `tests/benches/` adds `RSUP = 1 Ω` or different `C_load` / `R_in`—causing legitimate designs validated locally to fail hidden grading unexpectedly.
-- **Fix:** Render public nominal-TT testbenches directly from the exact same hidden bench templates (byte-identical at `tt / 27 °C`), and document every hidden corner, stimulus, and source impedance in `spec/README.md` and `spec/signoff-rules.md`.
+### 4.1 Public vs. Hidden Testbench Parity & Reference Spec Compliance
+- **Pitfall:** Public `starter/testbench/` uses `0 Ω` supplies, different stimuli, or simplified loads while hidden `tests/benches/` adds `RSUP = 1 Ω` or different `C_load` / `R_in`—or `solution/` exits `0` on `run_public.sh` while violating a published nominal limit (e.g., public `HD3 = -41 dBc` vs. `-42 dBc` spec)—misleading agents developing locally.
+- **Fix:** Render public nominal-TT testbenches directly from the exact same hidden bench templates (byte-identical at `tt / 27 °C`), verify `solution/` passes **every** published nominal limit on `run_public.sh` with margin, and document every hidden corner, stimulus, and source impedance in `spec/README.md` and `spec/signoff-rules.md`.
 
 ### 4.2 Per-Job Timeouts & Uniform Grading Budget
-- **Pitfall:** Hardcoding short per-simulator timeouts (e.g. `60 s`) or custom inner `verify.py` timeouts (`1800 s`) causes benign nested or slightly slower designs to fail with spurious `rc=124` under shared CPU load.
-- **Fix:** Set generous per-job simulator timeouts (e.g., `180–300 s` for multi-sweep decks), keep `tests/test.sh` starting with the uniform **3300 s** `grading-budget` supervisor prologue, and keep `[verifier] timeout_sec = 3600.0` (with reference grading comfortably under ~15 min, ideally `15–180 s`).
+- **Pitfall:** Hardcoding short per-simulator timeouts (e.g. `60 s`) or custom inner `verify.py` timeouts (`DEADLINE_S < 3200`) causes benign nested or slightly slower designs to fail with spurious `rc=124` under shared CPU load.
+- **Fix:** Set generous per-job simulator timeouts (e.g., `180–300 s` for multi-sweep decks), never leave internal `DEADLINE_S < 3200` in `verify.py`, keep `tests/test.sh` starting with the uniform **3300 s** `grading-budget` supervisor prologue, and keep `[verifier] timeout_sec = 3600.0` (with reference grading comfortably under ~15 min, ideally `15–180 s`).
 
 ### 4.3 No Hidden Topology or Internal Node Assumptions
 - **Pitfall:** Checking internal node names, hardcoding a single expected compensation topology, or tightening parasitic limits (e.g., `C_io` / transient `P_in` / enable blanking window) so tightly that only the reference passes.
 - **Fix:** Verify at least one **genuinely distinct alternative architecture** (`tests/alts/`) and a **3-level nested benign variant** both pass with `reward = 1.0` and `0` SOA violations.
+
+### 4.4 Fast Unidirectional Ramp Lag Corrupting DC Threshold Linearity
+- **Pitfall:** Extracting DC comparator/flash thresholds (`DNL`/`INL`/`max|ΔV_th|`) from a fast unidirectional transient ramp (e.g., `100 mV/µs` with `tmax = 120 ns`, `12 mV/step`) injects `t_pd · dV/dt` dynamic lag that falsely rejects legal circuits well within the transient settling spec.
+- **Fix:** Use a **bidirectional (rising + falling) ramp** (`V_th = 0.5 * (V_th_up + V_th_dn)`) at a gentle rate (`<= 25–30 mV/µs`) with fine `tmax` (`<= 50–60 ns`, `<= 1.8 mV/step`)—or targeted local `.dc` windows—and verify a legal slow-settling benign circuit still passes DC linearity.
+
+### 4.5 Mathematical Self-Consistency (Ideal-Target Bounds, Window Sufficiency, Nominal Gating, & FFT Masks)
+- **Ideal-target & tolerance consistency:** Before publishing coupled checks (e.g., off-grid `V_G` gain vs. transient `V_pp` floor), verify mathematically that both an **exact `0 dB`-error ideal model** and a model at the **worst allowed tolerance boundary** pass every downstream floor.
+- **Transient window sufficiency:** Ensure `tstop >= t_start + N_cycles · T_max_spec + margin` so legal slow-corner designs near the upper timing spec are never truncated, and force deterministic mode transitions between chained phases of a transient deck so fast/slow legal designs cannot phase-collide.
+- **Strict nominal-corner gating:** Always gate tighter nominal limits on **`corner == "tt" and temp == 27 and abs(vdd - VDD_NOM) < 1e-6`**—checking only `(corner, temp)` inside a multi-supply job accidentally applies tight nominal limits to `tt / VDD_min` and `tt / VDD_max`.
+- **Coherent FFT SFDR masks & passivity guards:** For coherent integer-cycle two-tone FFTs, exclude `±1.5 · df` (not `±2.5 · df`, which accidentally masks `f_y ± 2·f_x` even-order mixing spurs); guard `Z_out` closed-loop peaking helpers when `max(|T_CL|) < 1`.
 
 ---
 
@@ -159,23 +200,26 @@ A practical catalog of recurring bugs, verifier exploits, SOA blind spots, fairn
 - **Flat numeric `reward.json` only:** `/logs/verifier/reward.json` must contain flat numeric key-value pairs only (e.g., `{"reward": 1.0}` or `{"reward": 0.0}` — no nested dicts, strings, or booleans). Put per-check breakdowns in `/logs/verifier/checks.json`.
 - **Byte-identical shared signoff modules:** Every checker/signoff helper shipped in `environment/starter/signoff/` must be byte-identical to its counterpart in `tests/`.
 - **Clean `task.toml`:** `schema_version = "1.3"`, `[metadata]` containing only the 4 taxonomy keys (`category`, `subcategory`, `task_objective`, `artifact_type`), `[agent] timeout_sec = 7200.0`, `[verifier] timeout_sec = 3600.0`, `environment_mode = "separate"`, `network_mode = "no-network"`.
-- **Concise, title-free English `instruction.md`:** 35–65 words, no `# Title` heading, no duplicated spec tables—state only the circuit goal, PDK/simulator, deliverable path (`/app/circuit.spi` or `/app/circuit.sim`), exact top-level `.subckt` signature, and pointers to `/app/spec/` and local checks.
-- **100% mutant check coverage without collateral errors:** Ship 8–10 surgical mutants covering every scored check plus dedicated SOA and pre-sim legality mutants; confirm every mutant scores `< 1.0` and non-SOA electrical mutants fail on their target electrical check rather than unintended SOA or simulator crashes.
-- **Offline Dockerfiles & clean repo tree:** Pin base simulator images consistently, install no network packages at build time, keep `tests/test.sh` executable, and remove all `__pycache__`, `*.pyc`, `.DS_Store`, and `/tmp` scratch files before committing.
+- **Concise, title-free English `instruction.md`:** 35–65 words, no `# Title` heading, no CJK characters, no duplicated spec tables—state only the circuit goal, PDK/simulator, deliverable path (`/app/circuit.spi` or `/app/circuit.sim`), exact top-level `.subckt` signature, and pointers to `/app/spec/` and local checks.
+- **Canonical `spec/README.md` H1 title (single source of truth):** Line 1 of `environment/starter/spec/README.md` must be `# <Circuit Name> (<PDK>, <Simulator>)` in Title Case (`<PDK>` in `{Sky130, GF180MCU, IHP SG13G2}`, `<Simulator>` in `{ngspice, Xyce, VACASK}`), with no commercial part numbers, task IDs, `Specification:` prefixes, or `: specification` / `— Engineering` suffixes. Never duplicate display titles in `instruction.md` or `task.toml`.
+- **Clean `environment/Dockerfile` (no legacy `git init /app`):** Do not run `git init /app` or `apt-get install git` inside `environment/Dockerfile`; Harbor 1.3 transfers declared `artifacts` directly without git patches.
+- **Strict mutant count & 100% check coverage without collateral errors:** Ship **5–10** surgical mutants (never `> 10`) covering every scored check plus dedicated SOA and pre-sim legality mutants; confirm every mutant scores `< 1.0` and non-SOA electrical mutants fail on their target electrical check rather than unintended SOA or simulator crashes.
+- **No leaked verifier test circuits (`PKG-3`):** `tests/Dockerfile` must **never** copy `tests/alts/` or `tests/mutants/` into the verifier image, and `environment/Dockerfile` must copy only `starter/`.
+- **Offline Dockerfiles, executable bits, & clean repo tree:** Pin base simulator images consistently to the pinned runtime images, install no network packages at build time, keep `0755` permissions on `solution/solve.sh`, `tests/test.sh`, and `environment/starter/testbench/run_public.sh`, and remove all `__pycache__`, `*.pyc`, `.DS_Store`, and `/tmp` scratch files before committing.
 
 ---
 
 ## 6. Quick Pre-Submission Self-Audit Checklist
 
-- [ ] Reference scores `1.0` (0 SOA errors, target `15–180 s`, max `< 15 min`); untouched starter scores `0.0`.
-- [ ] At least 1 distinct `tests/alts/` architecture and 1 fresh 3-level nested benign variant score `1.0` (0 SOA errors).
-- [ ] All `tests/mutants/` score `< 1.0`, covering 100% of scored checks + SOA + pre-sim legality (0 unintended errors on electrical mutants).
-- [ ] All VACASK/SPICE parser exploits (comment smuggling, token gluing, duplicate params, cyclic/nested `m=K`) score `0.0`.
-- [ ] Xyce `.ac` benches include paired DC-OP SOA; non-UIC `.tran` checks enforce `0.40 V` DC junction SOA at `t = 0`; Sky130 tasks enforce global-`0` PMOS n-well SOA, DC/tran 1.8 V MOS SOA, and `w/nf` binning.
-- [ ] External control/clock/ref/input/sense pins have finite source impedance, full `[0, tstop]` unsigned current/power metering (no analog blanking), full-pin KCL, and `|I(vsense)|` checks; CMOS inputs check DC `|I_in| / R_in` and active gain at both ICMR boundaries.
-- [ ] Hysteresis uses `>= 10×` dual ramp rates; cold-start includes a slow ramp + active load + lower/upper `I_DD`; programmable thresholds use non-overlapping windows; overload checks sweep the foldback curve; output passivity (`Re(Z_out) > 0`) covers unloaded + full-load up to `50–100 MHz`.
-- [ ] Zero bare `min()`/`max()` calls on measured floats (`NaN` always fails), and all transient averages use contiguous-segment trapezoidal time integration (never `np.mean` or cross-gap `trapz`).
+- [ ] Reference scores `1.0` (0 SOA errors, target `15–180 s`, max `< 15 min`) and passes **every** published nominal limit on `run_public.sh`; untouched starter scores `0.0`.
+- [ ] At least 1 distinct `tests/alts/` architecture and 1 fresh 3-level nested benign variant (with zero artificial digital gate snubbers) score `1.0` (0 SOA errors); buried level-3 SOA violation scores `0.0`.
+- [ ] `5–10` `tests/mutants/` (never `> 10`) all score `< 1.0`, covering 100% of scored checks + SOA + pre-sim legality (0 unintended errors on electrical mutants).
+- [ ] All VACASK/SPICE parser exploits (single-pass comment smuggling, token gluing, duplicate params, cyclic/nested `m=K`, global-`0` / `gnd` aliasing) score `0.0`.
+- [ ] Xyce `.ac` benches include paired DC-OP SOA; ngspice tasks switch transient SOA natively via `.control altermod` (zero Python `maxwarns` post-filtering, `destroy all` between chained analyses); Sky130 tasks enforce global-`0` PMOS n-well SOA (`rs=1`, no `pd_max=1e99`), DC `2.1/2.5 V` vs. tran `2.5/3.5 V` 1.8 V MOS SOA, and `--sky130-per-finger-width`.
+- [ ] External control/clock/ref/input/sense pins have finite source impedance, full `[0, tstop]` unsigned current/power metering (no analog blanking), full-pin KCL (with `vss` or isolated `gnd` and tight `.option`), active-mode `I_DD` across all DC swing/grid and transient benches, `|I_in_cm|` on differential inputs, `i(vpu)` in active open-drain windows, and `|I(vsense)|`; CMOS inputs check DC `|I_in| / R_in` and active gain at both ICMR boundaries.
+- [ ] Hysteresis enforces dual-start-polarity invariance (`LO→HI→LO` & `HI→LO→HI`) and/or `>= 220–250 s` quasi-static hold/ramp; OTAs check `in_n` & high `r_o`; S/H checks external `c_hold` bottom-plate perturbation; cold-start includes a slow ramp + active load + lower/upper `I_DD`; programmable thresholds use non-overlapping windows; overload checks sweep the foldback curve; output passivity (`Re(Z_out) > 0`) covers unloaded + full-load up to `50–100+ MHz`.
+- [ ] Bidirectional ramps (`0.5*(V_up+V_dn)`) prevent dynamic lag false-fails on DC thresholds; ideal-target/tolerance math, `tstop` slow-corner windows, strict `(tt, 27 C, VDD_nom)` nominal gating, and `±1.5·df` coherent SFDR masks are verified; zero bare `min()`/`max()` calls on measured floats (`NaN` always fails); all transient averages use contiguous-segment trapezoidal integration.
 - [ ] `starter/signoff/` is byte-identical to `tests/`; public `starter/testbench/` matches rendered hidden benches at TT / 27 °C.
-- [ ] `reward.json` is flat numeric; `tests/test.sh` starts with the uniform 3300 s `grading-budget` prologue.
-- [ ] `task.toml` parses cleanly (`7200s / 3600s`, 4 taxonomy metadata keys); `instruction.md` is concise, title-free English.
-- [ ] Zero `__pycache__`, `.pyc`, or temporary artifacts inside the task directory.
+- [ ] `reward.json` is flat numeric; `tests/test.sh` starts with the uniform 3300 s `grading-budget` prologue; no internal `DEADLINE_S < 3200` in `verify.py`.
+- [ ] `task.toml` parses cleanly (`7200s / 3600s`, 4 taxonomy metadata keys, clean `First Last` authors); `instruction.md` is concise, title-free English (`35–65` words, `0` `#`, `0` CJK); `environment/starter/spec/README.md` opens with canonical `# <Circuit Name> (<PDK>, <Simulator>)` (no part numbers / `: specification` / `— Engineering`); `environment/Dockerfile` has no `git init /app`; `PKG-3` clean (`tests/Dockerfile` copies no `alts/` or `mutants/`).
+- [ ] Pinned base images, uniform 3300 s grading-budget prologue, `0755` on `solve.sh`/`test.sh`/`run_public.sh`, zero `__pycache__`, `.pyc`, or temporary artifacts inside the task directory.

@@ -1,4 +1,4 @@
-# GF180MCU 3.30 V / 100 mA Ultra-Low-Noise RF LDO Specification
+# 3.30 V / 100 mA Ultra-Low-Noise RF LDO (GF180MCU, Xyce)
 
 ## 1. Interface & Operating Conditions
 

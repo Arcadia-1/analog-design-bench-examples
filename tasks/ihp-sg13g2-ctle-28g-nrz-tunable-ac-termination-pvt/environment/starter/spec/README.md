@@ -1,4 +1,4 @@
-# 28 Gb/s NRZ tunable CTLE (IHP SG13G2): specification
+# 28 Gb/s NRZ Tunable CTLE with AC Termination (IHP SG13G2, ngspice)
 
 This folder is the complete public contract. Each rule is stated once: the
 electrical contract here, the simulation and netlist rules in
