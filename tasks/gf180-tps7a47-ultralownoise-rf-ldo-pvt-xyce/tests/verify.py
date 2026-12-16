@@ -9,6 +9,7 @@ sequence, fast 1 mA <-> 100 mA load steps across 1..47 uF C_OUT, and line-step /
 from __future__ import annotations
 
 import concurrent.futures
+from collections import Counter
 import json
 import math
 import os
@@ -34,7 +35,7 @@ VOUT_TARGET_V = m.VOUT_TARGET_V
 VOUT_NOM_TOL = 0.010              # +-1.0 % at tt, 4.30 V, 27 C, 0 mA (3.267..3.333 V)
 VOUT_PVT_TOL = 0.025              # +-2.5 % across all PVT, line, load (3.2175..3.3825 V)
 LINE_REG_MAX_V_PER_V = 3.0e-3     # <= 3.0 mV/V across 3.60..5.50 V (0 mA & 100 mA)
-LOAD_REG_MAX_V = 10.0e-3          # <= 10.0 mV full span across 0..100 mA
+LOAD_REG_MAX_V = 2.0e-3           # <= 2.0 mV full span across 0..100 mA
 DROPOUT_MAX_V = 0.200             # <= 200 mV at 100 mA across PVT
 NOISE_NOM_MAX_V = 10.0e-6         # <= 10.0 uVrms (10 Hz..100 kHz) at tt, 4.30 V, 27 C, 50 mA
 NOISE_PVT_MAX_V = 15.0e-6         # <= 15.0 uVrms across all PVT & loads (1, 50, 100 mA)
@@ -42,7 +43,7 @@ PSRR_43_1K_MIN_DB = 70.0          # >= 70 dB at 1 kHz, VIN = 4.30 / 5.50 V
 PSRR_43_100K_MIN_DB = 50.0        # >= 50 dB at 100 kHz, VIN = 4.30 / 5.50 V
 PSRR_38_1K_MIN_DB = 60.0          # >= 60 dB at 1 kHz, VIN = 3.80 V (500 mV headroom)
 PSRR_38_100K_MIN_DB = 40.0        # >= 40 dB at 100 kHz, VIN = 3.80 V
-PSRR_PEAK_MAX_DB = 0.0            # <= 0 dB max supply-to-output transfer (10 Hz..10 MHz)
+PSRR_PEAK_MAX_DB = -35.0          # <= -35 dB max supply-to-output transfer (PSRR >= 35 dB, 10 Hz..10 MHz)
 IQ_NOM_MAX_A = 180.0e-6           # <= 180 uA no-load at tt, 4.30 V, 27 C
 IQ_PVT_MAX_A = 250.0e-6           # <= 250 uA no-load across PVT & 3.60..5.50 V
 IGND_LOADED_MAX_A = 350.0e-6      # <= 350 uA exact KCL I_gnd across 0..100 mA, dropout, OP, plateaus
@@ -60,7 +61,7 @@ STARTUP_DIS_VOUT_MAX_V = 100.0e-3 # <= 100 mV after disable (active output disch
 STARTUP_DIS_ISUP_MAX_A = 5.0e-6   # <= 5.0 uA after disable
 STEP_DEV_1U_MAX_V = 0.150         # <= 150 mV peak dev around 3.300 V at C_OUT = 1 uF
 STEP_DEV_HI_MAX_V = 0.100         # <= 100 mV peak dev around 3.300 V at C_OUT = 10 / 47 uF
-STEP_SETTLE_MAX_S = 100.0e-6      # <= 100 us settling into fixed 3.300 V +-2.5 %
+STEP_SETTLE_MAX_S = 100.0e-6      # <= 100 us settling into post-step DC +-10 mV
 STEP_RIPPLE_MAX_V = 5.0e-3        # <= 5.0 mV pp plateau ripple
 LINE_STEP_DEV_MAX_V = 60.0e-3     # <= 60 mV peak dev on 3.80 <-> 5.30 V line step
 LINE_STEP_SETTLE_MAX_S = 100.0e-6 # <= 100 us settling on line step
@@ -68,8 +69,6 @@ STAB_RIPPLE_MAX_V = 5.0e-3        # <= 5.0 mV pp on 0 mA stability copies
 
 # State-consistency tolerances
 STATE_VOP_ERR_MAX_V = 15.0e-3
-STATE_IQ_REL_TOL = 0.15
-STATE_IQ_ABS_A = 5.0e-6
 
 # Function gate bounds
 GATE_VOUT = (2.80, 3.80)
@@ -96,15 +95,15 @@ SIM_TIMEOUT_S = {
 
 def cases() -> list[dict]:
     out: list[dict] = []
-    # 1. Single-DUT DC load sweeps (0..100 mA in 5 mA steps): 9 runs across 5 corners, -40/27/125 C, 3.60/4.30/5.50 V
+    # 1. Single-DUT DC load sweeps (0..100 mA in 5 mA steps plus 1 mA): 10 runs across 5 corners, -40/27/125 C, 3.60/4.30/5.50 V
     for c, t, v in (
         ("tt", 27, 4.30), ("ss", -40, 4.30), ("ss", 125, 4.30), ("ff", -40, 4.30), ("ff", 125, 4.30),
         ("sf", 125, 4.30), ("fs", -40, 4.30),
-        ("ss", 125, 3.60), ("ff", 125, 5.50),
+        ("ss", -40, 3.60), ("ss", 125, 3.60), ("ff", 125, 5.50),
     ):
         out.append({"bench": "dc_load", "corner": c, "vin": v, "temp": t})
 
-    # 2. Single-DUT supply line sweeps (3.60..5.50 V): 7 @ 0 mA (incl. hidden 85 C) + 3 @ 100 mA = 10 runs
+    # 2. Line regulation sweeps at 0/100 mA. Four 50 mA DC references accompany the line steps below.
     for c, t, ven in (
         ("tt", 27, "2.0"), ("tt", 85, "2.0"), ("ss", -40, "{vin_s}"), ("ss", 125, "{vin_s}"),
         ("ff", 125, "{vin_s}"), ("sf", 125, "{vin_s}"), ("fs", -40, "{vin_s}"),
@@ -120,8 +119,8 @@ def cases() -> list[dict]:
     ):
         out.append({"bench": "shdn", "corner": c, "vin": None, "temp": t})
 
-    # 4. Dropout sweeps (3.60..3.00 V @ 100 mA): 6 runs covering all 5 corners & -40/27/125 C
-    for c, t in (("tt", 27), ("ss", -40), ("ss", 125), ("ff", -40), ("sf", 125), ("fs", -40)):
+    # 4. Dropout sweeps (3.60..3.00 V @ 100 mA): 7 runs covering all 5 corners & -40/27/125 C
+    for c, t in (("tt", 27), ("ss", -40), ("ss", 125), ("ff", -40), ("ff", 125), ("sf", 125), ("fs", -40)):
         out.append({"bench": "dropout", "corner": c, "vin": 3.60, "temp": t})
 
     # 5. Single-DUT wideband AC PSRR (10 Hz..10 MHz, C_NR=100 nF): 9 runs across 5 corners, 3.80/4.30/5.50 V & 1/50/100 mA
@@ -138,7 +137,10 @@ def cases() -> list[dict]:
     for c, t, il in (("tt", 27, "100m"), ("ff", 125, "1m")):
         out.append({"bench": "noise", "corner": c, "vin": 4.30, "temp": t, "iload": il, "cnr": "100n"})
 
-    # 7. Cold uic startup & disable sequence (C_NR = 100 nF/10 mA & 10 nF/50 mA): 5 runs
+    # 7. Cold uic startup & disable sequence (C_NR = 100 nF/10 mA & 10 nF/50 mA): 5 runs.
+    # At cold FF, use supply continuation to reach the startup DC points at 5.50 V.
+    # The line-step sweep below already supplies the 50 mA point at the same bias.
+    out.append({"bench": "line", "corner": "ff", "vin": None, "temp": -40, "iload": "10m", "iload_a": 0.010, "ven": "2.0"})
     for c, t, v in (("tt", 27, 4.30), ("ss", -40, 3.60), ("ss", 125, 3.60), ("ff", -40, 5.50), ("ff", 125, 5.50)):
         out.append({"bench": "startup", "corner": c, "vin": v, "temp": t})
 
@@ -158,7 +160,8 @@ def cases() -> list[dict]:
 
     # 9. Single-DUT line-step transients (3.80 <-> 5.30 V, 50 mA): 4 runs
     for c, t in (("tt", 27), ("tt", 85), ("ss", 125), ("ff", -40)):
-        out.append({"bench": "line_step", "corner": c, "vin": 4.30, "temp": t})
+        out.append({"bench": "line", "corner": c, "vin": None, "temp": t, "iload": "50m", "iload_a": 0.050, "ven": "2.0"})
+        out.append({"bench": "line_step", "corner": c, "vin": None, "temp": t})
 
     # 10. Single-DUT 0 mA wide-cap stability (1 uF/10 nF, 10 uF/100 mOhm, 47 uF/470 nF): 4 runs
     for c, t, cout, esr, cnr in (
@@ -229,25 +232,16 @@ def _match_dc(
     iload_ma: int,
     v_meas: float,
     ig_meas: float,
-) -> tuple[float, float, float, float] | None:
-    """Compare (v_meas, ig_meas) against the DC operating point at matching (corner, vin, temp, iload_ma)."""
+) -> tuple[float, float, float, float]:
+    """Compare against a measured DC operating point at the same bias."""
     key = (corner, vin_cv, temp, iload_ma)
-    if key in dc_targets:
-        dc_v, dc_iq = dc_targets[key]
-        tol = STATE_IQ_REL_TOL * abs(dc_iq) + STATE_IQ_ABS_A
-        return dc_v, dc_iq, abs(v_meas - dc_v), abs(ig_meas - dc_iq) - tol
-    k0, k100 = (corner, vin_cv, temp, 0), (corner, vin_cv, temp, 100)
-    if 0 < iload_ma < 100 and k0 in dc_targets and k100 in dc_targets:
-        v0, iq0 = dc_targets[k0]
-        v100, iq100 = dc_targets[k100]
-        frac = iload_ma / 100.0
-        dc_v = v0 + frac * (v100 - v0)
-        lo_iq, hi_iq = min(iq0, iq100), max(iq0, iq100)
-        ref_iq = iq0 + frac * (iq100 - iq0)
-        tol = STATE_IQ_REL_TOL * max(abs(lo_iq), abs(hi_iq)) + STATE_IQ_ABS_A
-        iq_err = max(lo_iq - ig_meas, ig_meas - hi_iq, 0.0) - tol
-        return dc_v, ref_iq, abs(v_meas - dc_v), iq_err
-    return None
+    if key not in dc_targets:
+        raise m.MeasurementError(f"missing DC reference at {key}")
+    dc_v, dc_iq = dc_targets[key]
+    try:
+        return dc_v, dc_iq, *m.state_errors(v_meas, ig_meas, dc_v, dc_iq)
+    except m.MeasurementError as exc:
+        raise m.MeasurementError(f"{exc} at {key}") from exc
 
 
 def reduce_row(row: dict, dc_targets: dict[tuple[str, int, int, int], tuple[float, float]]) -> dict:
@@ -272,8 +266,7 @@ def reduce_row(row: dict, dc_targets: dict[tuple[str, int, int, int], tuple[floa
                 dc_targets, row["corner"], round(row["vin"] * 100), int(row["temp"]),
                 _iload_ma(row.get("iload")), row["vop"], row["ignd"],
             )
-            if res is not None:
-                row["dc_v"], row["dc_iq"], row["v_op_err"], row["iq_mismatch"] = res
+            row["dc_v"], row["dc_iq"], row["v_op_err"], row["iq_mismatch"] = res
         elif bench == "noise":
             if noise_data is None or not plots:
                 return {**row, "error": "missing noise CSV or shadow .op plot"}
@@ -284,8 +277,7 @@ def reduce_row(row: dict, dc_targets: dict[tuple[str, int, int, int], tuple[floa
                 dc_targets, row["corner"], round(row["vin"] * 100), int(row["temp"]),
                 _iload_ma(row.get("iload")), nop["noise_op_v"], nop["noise_op_ignd"],
             )
-            if res is not None:
-                row["dc_v"], row["dc_iq"], row["v_op_err"], row["iq_mismatch"] = res
+            row["dc_v"], row["dc_iq"], row["v_op_err"], row["iq_mismatch"] = res
         elif bench == "startup":
             copies = m.startup_metrics(plots[0], m.transient_stop(deck))
             for c in copies:
@@ -293,35 +285,57 @@ def reduce_row(row: dict, dc_targets: dict[tuple[str, int, int, int], tuple[floa
                     dc_targets, row["corner"], round(row["vin"] * 100), int(row["temp"]),
                     int(c["iload_ma"]), c["final_v"], c["final_ignd"],
                 )
-                if res is not None:
-                    c["dc_v"], c["dc_iq"], c["v_op_err"], c["iq_mismatch"] = res
+                c["dc_v"], c["dc_iq"], c["v_op_err"], c["iq_mismatch"] = res
             row["copies"] = copies
-        elif bench == "load_step":
-            row.update(m.load_step_single(plots[0], m.transient_stop(deck)))
-            res_hi = _match_dc(
-                dc_targets, row["corner"], round(row["vin"] * 100), int(row["temp"]),
-                100, row["mean_hi_v"], row["ignd_hi"],
-            )
-            res_lo = _match_dc(
-                dc_targets, row["corner"], round(row["vin"] * 100), int(row["temp"]),
-                1, row["mean_lo_v"], row["ignd_lo"],
-            )
-            if res_hi is not None and res_lo is not None:
-                row["v_op_err"] = max(res_hi[2], res_lo[2])
-                row["iq_mismatch"] = max(res_hi[3], res_lo[3])
-        elif bench == "line_step":
-            row.update(m.line_step_single(plots[0], m.transient_stop(deck)))
+        elif bench in ("load_step", "line_step"):
+            corner, temp = row["corner"], int(row["temp"])
+            if bench == "load_step":
+                vin_cv = round(row["vin"] * 100)
+                hi_key, lo_key = (corner, vin_cv, temp, 100), (corner, vin_cv, temp, 1)
+                measure = m.load_step_single
+            else:
+                hi_key, lo_key = (corner, 530, temp, 50), (corner, 380, temp, 50)
+                measure = m.line_step_single
+            for key in (hi_key, lo_key):
+                if key not in dc_targets:
+                    raise m.MeasurementError(f"missing DC reference at {key}")
+            row.update(measure(
+                plots[0], m.transient_stop(deck), dc_hi=dc_targets[hi_key][0], dc_lo=dc_targets[lo_key][0],
+            ))
+            hi = _match_dc(dc_targets, *hi_key, row["mean_hi_v"], row["ignd_hi"])
+            lo = _match_dc(dc_targets, *lo_key, row["mean_lo_v"], row["ignd_lo"])
+            row["dc_hi_v"], row["dc_hi_iq"] = hi[:2]
+            row["dc_lo_v"], row["dc_lo_iq"] = lo[:2]
+            row["v_op_err"] = max(hi[2], lo[2])
+            row["iq_mismatch"] = max(hi[3], lo[3])
+            row["v_worst"] = "/hi" if hi[2] >= lo[2] else "/lo"
+            row["iq_worst"] = "/hi" if hi[3] >= lo[3] else "/lo"
         elif bench == "cap_stab":
             row.update(m.cap_stab_single(plots[0], m.transient_stop(deck)))
             res = _match_dc(
                 dc_targets, row["corner"], 430, int(row["temp"]),
                 0, row["mean_v"], row["final_iq"],
             )
-            if res is not None:
-                row["dc_v"], row["dc_iq"], row["v_op_err"], row["iq_mismatch"] = res
+            row["dc_v"], row["dc_iq"], row["v_op_err"], row["iq_mismatch"] = res
     except (m.MeasurementError, ValueError, KeyError, IndexError) as error:
         return {**row, "error": f"missing or invalid waveform: {error}"}
     return row
+
+
+def _state_coverage_note(rows: list[dict]) -> str:
+    """Require each planned state check once, even if an entire result row went missing."""
+    kinds = {"ac", "noise", "startup", "load_step", "line_step", "cap_stab"}
+    expected = Counter(label(case) for case in cases() if case["bench"] in kinds)
+    received = Counter(row["label"] for row in rows if row["bench"] in kinds)
+    notes = []
+    for reason, delta in (("missing", expected - received), ("extra", received - expected)):
+        if delta:
+            notes.append(f"{reason} state runs: {', '.join(list(delta.elements())[:3])}")
+    for row in rows:
+        if row["bench"] == "startup" and "error" not in row:
+            if Counter(c["iload_ma"] for c in row["copies"]) != Counter((10, 50)):
+                notes.append(f"{row['label']} requires both 10 and 50 mA startup copies")
+    return " [" + "; ".join(notes) + "]" if notes else ""
 
 
 def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str]], list[tuple[str, bool, str]]]:
@@ -382,7 +396,7 @@ def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str
     )
 
     # 2. Line and load regulation
-    w_line = worst(lines_r, lambda r: r["line_reg_v_per_v"])
+    w_line = worst((r for r in lines_r if r["iload_a"] in (0.0, 0.100)), lambda r: r["line_reg_v_per_v"])
     w_load = worst(dcs, lambda r: r["load_reg_v"])
     reg_ok = (
         bool(w_line and w_load)
@@ -451,7 +465,7 @@ def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str
         )
     )
 
-    # 5. Wideband PSRR (1 kHz & 100 kHz at 4.30/5.50 V and low-headroom 3.80 V, plus <= 0 dB peak)
+    # 5. Wideband PSRR (1 kHz & 100 kHz at 4.30/5.50 V and low-headroom 3.80 V, plus <= -35 dB peak)
     ac_hi = [r for r in acs if r["vin"] >= 4.0]
     ac_38 = [r for r in acs if r["vin"] < 4.0]
     w_h1k = worst(ac_hi, lambda r: r["psrr_1k_db"], high=False)
@@ -499,8 +513,7 @@ def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str
         + [(r["ignd"], r["label"]) for r in acs]
         + [(r["noise_op_ignd"], r["label"]) for r in noises]
         + [(c["final_ignd"], f"{r['label']}/{c['copy']}") for r in starts for c in r["copies"]]
-        + [(max(r["ignd_hi"], r["ignd_lo"]), r["label"]) for r in steps]
-        + [(r["ignd_max"], r["label"]) for r in lsteps]
+        + [(max(r["ignd_hi"], r["ignd_lo"]), r["label"]) for r in steps + lsteps]
     )
     st_avg_ig_pts = [(c["on_avg_ignd"], f"{r['label']}/{c['copy']}") for r in starts for c in r["copies"]]
     ien_pts = (
@@ -510,11 +523,12 @@ def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str
         + [(r["ien"], r["label"]) for r in acs]
         + [(r["noise_op_ien"], r["label"]) for r in noises]
         + [(c["final_ien"], f"{r['label']}/{c['copy']}") for r in starts for c in r["copies"]]
+        + [(c["ien_avg"], f"{r['label']}/{c['copy']}(avg)") for r in starts for c in r["copies"]]
         + [(c["on_avg_ien"], f"{r['label']}/{c['copy']}(on_avg)") for r in starts for c in r["copies"]]
         + [(r["ien_avg"], f"{r['label']}(avg)") for r in steps + lsteps + cstabs]
     )
     ien_pk_pts = (
-        [(c["on_pk_ien"], f"{r['label']}/{c['copy']}(on_pk)") for r in starts for c in r["copies"]]
+        [(c["ien_pk"], f"{r['label']}/{c['copy']}(pk)") for r in starts for c in r["copies"]]
         + [(r["ien_pk"], f"{r['label']}(pk)") for r in steps + lsteps + cstabs]
     )
     nr_ok = (
@@ -693,20 +707,18 @@ def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str
         else f"{len(unique_rules)} signoff rule violation(s); reward is 0: " + " | ".join(unique_rules[:5])
     )
 
-    vop_items = (
-        [(r["v_op_err"], r["label"]) for r in acs + noises + steps + cstabs if "v_op_err" in r]
-        + [(c["v_op_err"], f"{r['label']}/{c['copy']}") for r, c in st_copies if "v_op_err" in c]
+    states = (
+        [(r, r["label"]) for r in acs + noises + steps + lsteps + cstabs]
+        + [(c, f"{r['label']}/{c['copy']}") for r, c in st_copies]
     )
-    iqm_items = (
-        [(r["iq_mismatch"], r["label"]) for r in acs + noises + steps + cstabs if "iq_mismatch" in r]
-        + [(c["iq_mismatch"], f"{r['label']}/{c['copy']}") for r, c in st_copies if "iq_mismatch" in c]
-    )
+    vop_items = [(r.get("v_op_err", math.inf), name + r.get("v_worst", "")) for r, name in states]
+    iqm_items = [(r.get("iq_mismatch", math.inf), name + r.get("iq_worst", "")) for r, name in states]
     w_vop = worst(vop_items, lambda x: x[0])
     w_iqm = worst(iqm_items, lambda x: x[0])
     st_v_ok = all(band[0] <= c["final_v"] <= band[1] for _, c in st_copies)
-    state_note = ac_note + noise_note + st_note + step_note + cstab_note
+    state_note = ac_note + noise_note + st_note + step_note + lstep_note + cstab_note + _state_coverage_note(rows)
     state_ok = (
-        bool(vop_items and iqm_items and acs and noises and starts and steps and cstabs)
+        bool(vop_items and iqm_items and acs and noises and starts and steps and lsteps and cstabs)
         and not state_note
         and w_vop[0] <= STATE_VOP_ERR_MAX_V
         and w_iqm[0] <= 0.0
@@ -714,7 +726,7 @@ def score(rows: list[dict], rules: list[str]) -> tuple[list[tuple[str, bool, str
     )
     state_msg = (
         f"worst |v_op-dc|={w_vop[0]*1e3:.2f} mV ({w_vop[1]}, <= {STATE_VOP_ERR_MAX_V*1e3:g} mV), "
-        f"IQ margin={w_iqm[0]*1e6:+.2f} uA ({w_iqm[1]}), st_final_ok={st_v_ok}"
+        f"Ignd headroom={-w_iqm[0]*1e6:+.2f} uA ({w_iqm[1]}, >= 0), st_final_ok={st_v_ok}"
         if (w_vop and w_iqm)
         else "incomplete runs for operating-point state consistency"
     ) + state_note
@@ -801,15 +813,10 @@ def main() -> int:
                     vin_cv = round(rr["vin"] * 100)
                     for ma_s, (v_val, ig_val) in rr["dc_curve"].items():
                         dc_targets[(rr["corner"], vin_cv, int(rr["temp"]), int(ma_s))] = (v_val, ig_val)
-                elif rr["bench"] == "line":
-                    il_ma = round(rr.get("iload_a", 0.0) * 1e3)
-                    for vin_cv, vk, ik in (
-                        (360, "vout_at_36", "ignd_at_36"),
-                        (380, "vout_at_38", "ignd_at_38"),
-                        (430, "vout_at_43", "ignd_at_43"),
-                        (550, "vout_at_55", "ignd_at_55"),
-                    ):
-                        dc_targets.setdefault((rr["corner"], vin_cv, int(rr["temp"]), il_ma), (rr[vk], rr[ik]))
+                elif rr["bench"] == "line" and rr["iload_a"] in (0.010, 0.050):
+                    ma = round(rr["iload_a"] * 1e3)
+                    for cv_s, (v_val, ig_val) in rr["dc_curve"].items():
+                        dc_targets[(rr["corner"], int(cv_s), int(rr["temp"]), ma)] = (v_val, ig_val)
         else:
             reduced.append(r)
 

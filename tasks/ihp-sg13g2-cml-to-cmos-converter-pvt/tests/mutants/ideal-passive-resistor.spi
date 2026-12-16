@@ -1,0 +1,50 @@
+* Mutant 10: illegal ideal SPICE resistor (rejected pre-sim by check_circuit.py).
+* IHP SG13G2 1.2 V CML-to-CMOS Converter (Reference Solution).
+* Topology: Pure-MOS twin NMOS-input differential amplifiers with wide PMOS current-mirror loads (1:6 tail mirrors
+* from 50 uA ibias -> 300 uA per diff-amp), followed by a 2-stage cross-coupled complementary CMOS slicer and
+* symmetric output buffers.
+* Amp A places vinp on its output side (na falls when vinp rises) and Amp B places vinn there (nb falls when vinn
+* rises), so na and nb are mirror images that cross at the differential input zero crossing across PVT and CM.
+* The mild cross-coupled pair on stage 2 (ma/mb) plus the cross-coupled skew equalizer on stage 3 (pa/pb) force
+* complementary switching at the differential crossing rather than at an uncompensated single-ended inverter trip
+* point, holding DCD < 4 %, skew < 20 ps, and 4 Gb/s PRBS7 DDJ < 25 ps across all 30 PVT corners.
+.subckt cml_to_cmos vdd vss vinn vinp ibias out outb
+* Bias mirror reference diode (50 uA -> 1:6 low-Vdsat tails = 300 uA each)
+XMR0 ibias ibias vss vss sg13_lv_nmos w=4u l=0.25u ng=2 m=1
+* Differential-to-single-ended Amp A: na falls when vinp rises
+XMA1 n1 vinn nt1 vss sg13_lv_nmos w=6.0u l=0.13u ng=2 m=1
+XMA2 na vinp nt1 vss sg13_lv_nmos w=6.0u l=0.13u ng=2 m=1
+XMA3 n1 n1 vdd vdd sg13_lv_pmos w=14u l=0.13u ng=4 m=1
+XMA4 na n1 vdd vdd sg13_lv_pmos w=14u l=0.13u ng=4 m=1
+XMA5 nt1 ibias vss vss sg13_lv_nmos w=24u l=0.25u ng=8 m=1
+* Differential-to-single-ended Amp B: nb falls when vinn rises
+XMB1 n2 vinp nt2 vss sg13_lv_nmos w=6.0u l=0.13u ng=2 m=1
+XMB2 nb vinn nt2 vss sg13_lv_nmos w=6.0u l=0.13u ng=2 m=1
+XMB3 n2 n2 vdd vdd sg13_lv_pmos w=14u l=0.13u ng=4 m=1
+XMB4 nb n2 vdd vdd sg13_lv_pmos w=14u l=0.13u ng=4 m=1
+XMB5 nt2 ibias vss vss sg13_lv_nmos w=24u l=0.25u ng=8 m=1
+* Stage 2: Fast driver inverters + light cross-coupled assist (ma follows vinp, mb follows vinn)
+XMP10 ma na vdd vdd sg13_lv_pmos w=2.4u l=0.13u ng=1 m=1
+XMN11 ma na vss vss sg13_lv_nmos w=1.2u l=0.13u ng=1 m=1
+XMP12 mb nb vdd vdd sg13_lv_pmos w=2.4u l=0.13u ng=1 m=1
+XMN13 mb nb vss vss sg13_lv_nmos w=1.2u l=0.13u ng=1 m=1
+XMP14 ma mb vdd vdd sg13_lv_pmos w=0.6u l=0.13u ng=1 m=1
+XMN15 ma mb vss vss sg13_lv_nmos w=0.3u l=0.13u ng=1 m=1
+XMP16 mb ma vdd vdd sg13_lv_pmos w=0.6u l=0.13u ng=1 m=1
+XMN17 mb ma vss vss sg13_lv_nmos w=0.3u l=0.13u ng=1 m=1
+* Stage 3: Pre-drivers + cross-coupled skew equalizer (pa follows vinn, pb follows vinp)
+XMP20 pa ma vdd vdd sg13_lv_pmos w=3.2u l=0.13u ng=1 m=1
+XMN21 pa ma vss vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=1
+XMP22 pb mb vdd vdd sg13_lv_pmos w=3.2u l=0.13u ng=1 m=1
+XMN23 pb mb vss vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=1
+XMP24 pa pb vdd vdd sg13_lv_pmos w=1.6u l=0.13u ng=1 m=1
+XMN25 pa pb vss vss sg13_lv_nmos w=0.8u l=0.13u ng=1 m=1
+XMP26 pb pa vdd vdd sg13_lv_pmos w=1.6u l=0.13u ng=1 m=1
+XMN27 pb pa vss vss sg13_lv_nmos w=0.8u l=0.13u ng=1 m=1
+* Stage 4: Output buffers (out = NOT pa follows vinp, outb = NOT pb follows vinn)
+XMP6 out pa vdd vdd sg13_lv_pmos w=5.6u l=0.13u ng=2 m=1
+XMN7 out pa vss vss sg13_lv_nmos w=2.8u l=0.13u ng=1 m=1
+XMP8 outb pb vdd vdd sg13_lv_pmos w=5.6u l=0.13u ng=2 m=1
+XMN9 outb pb vss vss sg13_lv_nmos w=2.8u l=0.13u ng=1 m=1
+RILLEGAL na nb 100k
+.ends cml_to_cmos

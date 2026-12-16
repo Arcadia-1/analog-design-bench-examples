@@ -1,0 +1,44 @@
+* Alternative Topology 1: Single-input hybrid rppd + PMOS-diode-clamped CML pre-amp driving twin 4T tail-less
+* PMOS-input NMOS-mirror comparators and cross-coupled CMOS skew-equalizing buffers.
+* Distinct from the pure-MOS reference: uses only one NMOS input differential pair (roughly half the input
+* capacitance), real rppd poly resistor loads with PMOS threshold-tracking clamps, and inverted-polarity 4T
+* tail-less PMOS-input comparators whose Vsg tracks the supply automatically across 1.08-1.32 V.
+.subckt cml_to_cmos vdd vss vinn vinp ibias out outb
+XMR0 ibias ibias vss vss sg13_lv_nmos w=4u l=0.25u ng=2 m=1
+* Stage 1: Single hybrid CML pre-amp (400 uA tail, rppd + PMOS-diode clamp -> VDD-independent Vsg for Stage 2)
+XM1T t1 ibias vss vss sg13_lv_nmos w=32u l=0.25u ng=8 m=1
+XM1N dp vinn t1 vss sg13_lv_nmos w=10u l=0.13u ng=4 m=1
+XM1P dn vinp t1 vss sg13_lv_nmos w=10u l=0.13u ng=4 m=1
+XR1P vdd dp vss rppd w=0.8u l=11.4u m=1
+XR1N vdd dn vss rppd w=0.8u l=11.4u m=1
+XMPCL1 dp dp vdd vdd sg13_lv_pmos w=3.0u l=0.13u ng=1 m=1
+XMPCL2 dn dn vdd vdd sg13_lv_pmos w=3.0u l=0.13u ng=1 m=1
+* Stage 2: Twin 4T tail-less PMOS-input NMOS-mirror comparators (sa rises with vinp, sb falls with vinp)
+XMPA1 p1 dp vdd vdd sg13_lv_pmos w=5.0u l=0.13u ng=2 m=1
+XMPA2 sa dn vdd vdd sg13_lv_pmos w=5.0u l=0.13u ng=2 m=1
+XMNA3 p1 p1 vss vss sg13_lv_nmos w=2.5u l=0.13u ng=1 m=1
+XMNA4 sa p1 vss vss sg13_lv_nmos w=2.5u l=0.13u ng=1 m=1
+XMPB1 p2 dn vdd vdd sg13_lv_pmos w=5.0u l=0.13u ng=2 m=1
+XMPB2 sb dp vdd vdd sg13_lv_pmos w=5.0u l=0.13u ng=2 m=1
+XMNB3 p2 p2 vss vss sg13_lv_nmos w=2.5u l=0.13u ng=1 m=1
+XMNB4 sb p2 vss vss sg13_lv_nmos w=2.5u l=0.13u ng=1 m=1
+* Stage 3: Unlatched fast driver inverters (ma falls with vinp, mb rises with vinp)
+XMP10 ma sa vdd vdd sg13_lv_pmos w=2.4u l=0.13u ng=1 m=1
+XMN11 ma sa vss vss sg13_lv_nmos w=1.2u l=0.13u ng=1 m=1
+XMP12 mb sb vdd vdd sg13_lv_pmos w=2.4u l=0.13u ng=1 m=1
+XMN13 mb sb vss vss sg13_lv_nmos w=1.2u l=0.13u ng=1 m=1
+* Stage 4: Pre-drivers + cross-coupled skew equalizer (pa rises with vinp, pb falls with vinp)
+XMP20 pa ma vdd vdd sg13_lv_pmos w=3.2u l=0.13u ng=1 m=1
+XMN21 pa ma vss vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=1
+XMP22 pb mb vdd vdd sg13_lv_pmos w=3.2u l=0.13u ng=1 m=1
+XMN23 pb mb vss vss sg13_lv_nmos w=1.6u l=0.13u ng=1 m=1
+XMP24 pa pb vdd vdd sg13_lv_pmos w=1.6u l=0.13u ng=1 m=1
+XMN25 pa pb vss vss sg13_lv_nmos w=0.8u l=0.13u ng=1 m=1
+XMP26 pb pa vdd vdd sg13_lv_pmos w=1.6u l=0.13u ng=1 m=1
+XMN27 pb pa vss vss sg13_lv_nmos w=0.8u l=0.13u ng=1 m=1
+* Output buffers: out = NOT pb (follows vinp), outb = NOT pa
+XMP6 out pb vdd vdd sg13_lv_pmos w=5.6u l=0.13u ng=2 m=1
+XMN7 out pb vss vss sg13_lv_nmos w=2.8u l=0.13u ng=1 m=1
+XMP8 outb pa vdd vdd sg13_lv_pmos w=5.6u l=0.13u ng=2 m=1
+XMN9 outb pa vss vss sg13_lv_nmos w=2.8u l=0.13u ng=1 m=1
+.ends cml_to_cmos

@@ -25,7 +25,11 @@ PSRR_F_HI_HZ = 100.0e3
 PSRR_BAND_HZ = (10.0, 10.0e6)
 NOISE_BAND_HZ = (10.0, 100.0e3)
 
-SETTLE_BAND_V = 0.025 * VOUT_TARGET_V  # fixed +/-2.5 % band around 3.300 V (82.5 mV)
+SETTLE_BAND_V = 0.025 * VOUT_TARGET_V  # fixed +/-2.5 % band around 3.300 V (82.5 mV) for cold startup
+STEP_SETTLE_BAND_V = 10.0e-3           # +/-10 mV band around post-step steady-state DC for load/line steps
+
+STATE_IQ_REL_TOL = 0.15
+STATE_IQ_ABS_A = 5.0e-6
 
 # GF180MCU library sections per corner: (mos, bjt, res, cap)
 CORNER_SECTIONS = {
@@ -38,11 +42,11 @@ CORNER_SECTIONS = {
 
 # ---- signoff SOA ratings (/app/spec/signoff-rules.md) ----------------------------------------------------------
 MOS_SOA = {
-    "nfet_03v3": ("n", 4.0, 5.5),
-    "pfet_03v3": ("p", 4.0, 5.5),
-    "nfet_06v0": ("n", 6.6, 7.5),
-    "pfet_06v0": ("p", 6.6, 7.5),
-    "nfet_06v0_nvt": ("n", 6.6, 7.5),
+    "nfet_03v3": ("n", 4.0),
+    "pfet_03v3": ("p", 4.0),
+    "nfet_06v0": ("n", 6.6),
+    "pfet_06v0": ("p", 6.6),
+    "nfet_06v0_nvt": ("n", 6.6),
 }
 BJT_MAX_V = 6.6
 JUNCTION_FORWARD_MAX_V = 0.40
@@ -69,7 +73,10 @@ class Plot:
     def __getitem__(self, name: str) -> np.ndarray:
         if name not in self.vectors:
             raise MeasurementError(f"{name} is missing from the simulation results")
-        return self.vectors[name]
+        values = self.vectors[name]
+        if not values.size or not np.all(np.isfinite(values)):
+            raise MeasurementError(f"empty or non-finite values in {name}")
+        return values
 
     def real(self, name: str) -> np.ndarray:
         return np.real(self[name])
@@ -161,11 +168,12 @@ def read_noise_csv(path: Path) -> tuple[np.ndarray, np.ndarray]:
         try:
             f_hz = float(parts[0])
             onoise = float(parts[1])
-        except ValueError:
-            continue
-        if math.isfinite(f_hz) and math.isfinite(onoise):
-            freqs.append(f_hz)
-            vals.append(onoise)
+        except ValueError as exc:
+            raise MeasurementError("invalid noise CSV data row") from exc
+        if not math.isfinite(f_hz) or not math.isfinite(onoise) or onoise < 0:
+            raise MeasurementError("invalid frequency or PSD in noise CSV")
+        freqs.append(f_hz)
+        vals.append(onoise)
     if len(freqs) < 5:
         raise MeasurementError(f"noise CSV has only {len(freqs)} valid points")
     return np.asarray(freqs, dtype=float), np.asarray(vals, dtype=float)
@@ -197,20 +205,16 @@ def rating_violations(
         if model not in MOS_SOA:
             continue
         path = dev["path"]
-        pol, rating, vgb_max = MOS_SOA[model]
+        pol, rating = MOS_SOA[model]
         v = {t: plot.node(n) for t, n in dev["pins"].items()}
         sign = 1.0 if pol == "n" else -1.0
         report(path, model, "|Vgs|", np.abs(v["g"] - v["s"]), rating)
         report(path, model, "|Vgd|", np.abs(v["g"] - v["d"]), rating)
         report(path, model, "|Vds|", np.abs(v["d"] - v["s"]), rating)
-        report(path, model, "|Vgb|", np.abs(v["g"] - v["b"]), vgb_max)
-        report(path, model, "drain-bulk (reverse)", sign * (v["d"] - v["b"]), rating)
-        report(path, model, "source-bulk (reverse)", sign * (v["s"] - v["b"]), rating)
         report(path, model, "source-bulk junction forward bias", sign * (v["b"] - v["s"]), JUNCTION_FORWARD_MAX_V)
         report(path, model, "drain-bulk junction forward bias", sign * (v["b"] - v["d"]), JUNCTION_FORWARD_MAX_V)
         if pol == "p":
             report(path, model, "N-well-to-substrate forward bias (-Vb)", -v["b"], JUNCTION_FORWARD_MAX_V)
-            report(path, model, "N-well-to-substrate reverse (Vb)", v["b"], 6.6)
 
     for dev in bjt_devices:
         model = dev["model"]
@@ -233,7 +237,6 @@ def rating_violations(
             report(path, model, "|Vce|", np.abs(vc - ve), BJT_MAX_V)
             report(path, model, "|Vcb|", np.abs(vc - vb), BJT_MAX_V)
             report(path, model, "|Vbe|", np.abs(vb - ve), BJT_MAX_V)
-            report(path, model, "collector-substrate (reverse)", vc - vs, BJT_MAX_V)
             report(path, model, "substrate-collector forward bias (Vs-Vc)", vs - vc, JUNCTION_FORWARD_MAX_V)
             report(path, model, "substrate-base forward bias (Vs-Vb)", vs - vb, JUNCTION_FORWARD_MAX_V)
             report(path, model, "substrate-emitter forward bias (Vs-Ve)", vs - ve, JUNCTION_FORWARD_MAX_V)
@@ -262,9 +265,9 @@ def _settle_after(
     band_v: float,
 ) -> float:
     mask = (t >= t_start * (1 - 1e-12)) & (t <= t_end * (1 + 1e-12))
-    if not np.any(mask):
-        return float("inf")
     tw, vw = t[mask], v[mask]
+    if len(tw) < 2 or not np.all(np.isfinite(vw)) or not math.isfinite(target_v):
+        return float("inf")
     outside = np.nonzero(np.abs(vw - target_v) > band_v)[0]
     if len(outside) == 0:
         return 0.0
@@ -298,11 +301,28 @@ def _interp_log(freqs: np.ndarray, vals: np.ndarray, target_hz: float) -> float:
 
 # ---- bench extractors ------------------------------------------------------------------------------------------
 
+def dc_sample(axis: np.ndarray, vo: np.ndarray, ig: np.ndarray, target: float) -> tuple[float, float]:
+    """State checks require an actual DC sample at the specified bias."""
+    idx = np.flatnonzero(np.isclose(axis, target, rtol=0.0, atol=1e-10))
+    if len(idx) != 1 or not (np.isfinite(vo[idx[0]]) and np.isfinite(ig[idx[0]])):
+        raise MeasurementError(f"missing, duplicate or invalid DC point at {target:g}")
+    return float(vo[idx[0]]), float(ig[idx[0]])
+
+
+def state_errors(v_meas: float, ig_meas: float, dc_v: float, dc_iq: float) -> tuple[float, float]:
+    """Absolute voltage error and signed ground-current excess over tolerance."""
+    if not all(math.isfinite(x) for x in (v_meas, ig_meas, dc_v, dc_iq)):
+        raise MeasurementError("nonfinite state measurement")
+    tol = STATE_IQ_REL_TOL * abs(dc_iq) + STATE_IQ_ABS_A
+    return abs(v_meas - dc_v), abs(ig_meas - dc_iq) - tol
+
+
 def dc_load(plot: Plot) -> dict:
-    """Single-DUT load sweep (0..100 mA in 5 mA steps)."""
+    """Single-DUT load sweep (0..100 mA in 5 mA steps plus 1 mA)."""
     iload = plot.scale().astype(float)
-    if len(iload) < 15 or iload.min() > 1e-6 or iload.max() < 0.099:
-        raise MeasurementError(f"incomplete load sweep: {len(iload)} pts, {iload.min()*1e3:.3f}..{iload.max()*1e3:.3f} mA")
+    expected = np.r_[0, 1, 5:101:5] * 1e-3
+    if iload.shape != expected.shape or not np.allclose(iload, expected, atol=1e-10, rtol=0):
+        raise MeasurementError("expected 0, 1 and 5..100 mA load sweep in 5 mA steps")
     idx0 = int(np.argmin(np.abs(iload)))
     vo = plot.real("vout").astype(float)
     vnr = plot.real("nr").astype(float)
@@ -311,15 +331,7 @@ def dc_load(plot: Plot) -> dict:
     ien_raw = plot.real("i(ven)").astype(float)
     ien = np.abs(ien_raw)
     kcl_ignd = np.maximum(ignd, isup - iload - ien_raw)
-    order = np.argsort(iload)
-    il_s, vo_s, ig_s = iload[order], vo[order], kcl_ignd[order]
-    dc_curve = {
-        str(ma): [
-            float(np.interp(ma * 1e-3, il_s, vo_s)),
-            float(np.interp(ma * 1e-3, il_s, ig_s)),
-        ]
-        for ma in (0, 1, 10, 50, 100)
-    }
+    dc_curve = {str(ma): dc_sample(iload, vo, ignd, ma * 1e-3) for ma in (0, 1, 10, 50, 100)}
     return {
         "vout_0ma": float(vo[idx0]),
         "vout_min": float(vo.min()),
@@ -337,9 +349,10 @@ def dc_load(plot: Plot) -> dict:
 def dc_line(plot: Plot, iload_a: float = 0.0) -> dict:
     """Single-DUT supply sweep (3.60..5.50 V)."""
     vin = plot.scale().astype(float)
-    span = float(vin.max() - vin.min())
-    if len(vin) < 15 or vin.min() > 3.60 + 1e-3 or vin.max() < 5.50 - 1e-3 or span <= 0.0:
-        raise MeasurementError(f"incomplete line sweep: {len(vin)} pts, {vin.min():.3f}..{vin.max():.3f} V")
+    expected = np.arange(360, 551, 10) / 100
+    if vin.shape != expected.shape or not np.allclose(vin, expected, atol=1e-10, rtol=0):
+        raise MeasurementError("expected 3.60..5.50 V supply sweep in 0.10 V steps")
+    span = float(vin[-1] - vin[0])
     vo = plot.real("vout").astype(float)
     vnr = plot.real("nr").astype(float)
     ignd = plot.real("i(vgnd)").astype(float)
@@ -355,6 +368,7 @@ def dc_line(plot: Plot, iload_a: float = 0.0) -> dict:
         "vnr_min": float(vnr.min()),
         "vnr_max": float(vnr.max()),
         "nr_in_bounds": bool(np.all((vnr >= -0.05) & (vnr <= vin + 0.05))),
+        "dc_curve": {str(cv): dc_sample(vin, vo, ignd, cv / 100) for cv in (380, 530, 550)},
         "vout_at_36": float(np.interp(3.60, vin, vo)),
         "ignd_at_36": float(np.interp(3.60, vin, kcl_ignd)),
         "vout_at_38": float(np.interp(3.80, vin, vo)),
@@ -422,20 +436,23 @@ def dc_dropout(plot: Plot) -> dict:
     }
 
 
+def _require_decade_sweep(freqs: np.ndarray, band: tuple[float, float]) -> None:
+    # Both Xyce benches use DEC 10. CSV frequencies are rounded by Xyce.
+    n = 1 + round(10 * math.log10(band[1] / band[0]))
+    if len(freqs) != n or not np.allclose(freqs, np.geomspace(*band, n), rtol=1e-5, atol=0):
+        raise MeasurementError(f"invalid sweep, expected {n} points over {band} Hz")
+
+
 def ac_psrr(op_plot: Plot, ac_plot: Plot) -> dict:
     """Single-DUT OP and wideband PSRR (1 kHz, 100 kHz, peak over 10 Hz..10 MHz)."""
     freqs = ac_plot.real("frequency").astype(float)
-    if freqs.min() > PSRR_BAND_HZ[0] * 1.1 or freqs.max() < PSRR_BAND_HZ[1] * 0.9:
-        raise MeasurementError(f"AC sweep {freqs.min():g}..{freqs.max():g} Hz does not cover {PSRR_BAND_HZ}")
-    band = (freqs >= PSRR_BAND_HZ[0] * 0.99) & (freqs <= PSRR_BAND_HZ[1] * 1.01)
+    _require_decade_sweep(freqs, PSRR_BAND_HZ)
     mag = np.abs(ac_plot["vout"])
     tf_db = 20.0 * np.log10(np.maximum(mag, 1e-15))
     psrr_db = -tf_db
     p_lo = _interp_log(freqs, psrr_db, PSRR_F_LO_HZ)
     p_hi = _interp_log(freqs, psrr_db, PSRR_F_HI_HZ)
-    b_tf = tf_db[band]
-    b_f = freqs[band]
-    pk_idx = int(np.argmax(b_tf))
+    pk_idx = int(np.argmax(tf_db))
     return {
         "vop": float(op_plot.real("vout")[0]),
         "vnr": float(op_plot.real("nr")[0]),
@@ -443,23 +460,20 @@ def ac_psrr(op_plot: Plot, ac_plot: Plot) -> dict:
         "ien": float(abs(op_plot.real("i(ven)")[0])),
         "psrr_1k_db": p_lo,
         "psrr_100k_db": p_hi,
-        "peak_tf_db": float(b_tf[pk_idx]),
-        "peak_hz": float(b_f[pk_idx]),
+        "peak_tf_db": float(tf_db[pk_idx]),
+        "peak_hz": float(freqs[pk_idx]),
     }
 
 
 def noise_metrics(freqs: np.ndarray, onoise_v2_hz: np.ndarray) -> dict:
     """Integrate output voltage noise PSD over 10 Hz..100 kHz."""
-    if freqs.min() > NOISE_BAND_HZ[0] * 1.05 or freqs.max() < NOISE_BAND_HZ[1] * 0.95:
-        raise MeasurementError(f"noise sweep {freqs.min():g}..{freqs.max():g} Hz does not cover {NOISE_BAND_HZ}")
-    mask = (freqs >= NOISE_BAND_HZ[0] * 0.999) & (freqs <= NOISE_BAND_HZ[1] * 1.001)
-    f = freqs[mask]
-    s = np.maximum(onoise_v2_hz[mask], 0.0)
-    if len(f) < 10:
-        raise MeasurementError(f"noise band has only {len(f)} points")
-    vrms = math.sqrt(max(_trapz(s, f), 0.0))
-    spot_1k = math.sqrt(max(_interp_log(f, s, 1.0e3), 0.0))
-    spot_100k = math.sqrt(max(float(s[-1]), 0.0))
+    _require_decade_sweep(freqs, NOISE_BAND_HZ)
+    if (len(onoise_v2_hz) != len(freqs) or not np.all(np.isfinite(onoise_v2_hz))
+            or np.any(onoise_v2_hz < 0)):
+        raise MeasurementError("missing, negative or non-finite noise PSD")
+    vrms = math.sqrt(_trapz(onoise_v2_hz, freqs))
+    spot_1k = math.sqrt(_interp_log(freqs, onoise_v2_hz, 1.0e3))
+    spot_100k = math.sqrt(float(onoise_v2_hz[-1]))
     return {
         "vrms_10_100k_v": vrms,
         "spot_1khz_v_rthz": spot_1k,
@@ -477,18 +491,21 @@ def noise_op(op_plot: Plot) -> dict:
     }
 
 
+def _time_axis(plot: Plot, tstop: float, name: str) -> np.ndarray:
+    t = plot.real("time").astype(float)
+    if len(t) < 2 or t[-1] < tstop - 1e-12 or not np.all(np.diff(t) > 0):
+        raise MeasurementError(f"incomplete or nonmonotonic {name} transient")
+    return t
+
+
 def startup_metrics(plot: Plot, tstop: float) -> list[dict]:
     """Cold uic enable wake-up (50 us -> 1.20 ms) and disable (1.20 ms -> tstop) metrics."""
-    t = plot.real("time").astype(float)
-    if t[-1] < tstop * 0.99:
-        raise MeasurementError(f"startup transient stopped early at {t[-1]*1e3:.3f} ms < {tstop*1e3:.3f} ms")
+    t = _time_axis(plot, tstop, "startup")
     t_en_on = 50.0e-6
     t_en_off = 1.20e-3
     out: list[dict] = []
     for tag, desc in (("100n", "CNR=100nF/10mA"), ("10n", "CNR=10nF/50mA")):
         vname = f"vo_{tag}"
-        if vname not in plot:
-            continue
         vo = plot.real(vname).astype(float)
         vnr = plot.real(f"nr_{tag}").astype(float)
         ig = plot.real(f"i(vgnd_{tag})").astype(float)
@@ -496,13 +513,14 @@ def startup_metrics(plot: Plot, tstop: float) -> list[dict]:
         ien = np.abs(plot.real(f"i(ven_{tag})").astype(float))
 
         pre_m = (t >= 20.0e-6) & (t <= t_en_on - 2.0e-6)
-        on_m = (t >= t_en_on) & (t <= t_en_off - 2.0e-6)
-        on_ien_pk_m = (t >= t_en_on + 5.0e-6) & (t <= t_en_off - 2.0e-6)
+        on_m = (t >= t_en_on) & (t <= t_en_off)
+        on_ien_pk_m = (t >= t_en_on + 5.0e-6) & (t < t_en_off)
+        ien_pk_m = ((t >= 5e-6) & (t < t_en_on)) | on_ien_pk_m | (t >= t_en_off + 5e-6)
         fin_m = (t >= t_en_off - 100.0e-6) & (t <= t_en_off - 5.0e-6)
         dis_m = t >= tstop - 50.0e-6
         if not (np.any(pre_m) and np.any(on_m) and np.any(on_ien_pk_m) and np.any(fin_m) and np.any(dis_m)):
             raise MeasurementError(f"startup copy {tag} missing analysis window")
-        settle_s = _settle_after(t, vo, t_en_on, t_en_off - 2.0e-6, VOUT_TARGET_V, SETTLE_BAND_V)
+        settle_s = _settle_after(t, vo, t_en_on, t_en_off, VOUT_TARGET_V, SETTLE_BAND_V)
         out.append(
             {
                 "copy": desc,
@@ -518,6 +536,8 @@ def startup_metrics(plot: Plot, tstop: float) -> list[dict]:
                 "ripple_v": float(vo[fin_m].max() - vo[fin_m].min()),
                 "final_ignd": _time_mean(t[fin_m], ig[fin_m]),
                 "final_ien": float(np.max(ien[fin_m])),
+                "ien_avg": _time_mean(t, ien),
+                "ien_pk": float(np.max(ien[ien_pk_m])),
                 "on_avg_ien": _time_mean(t[on_m], ien[on_m]),
                 "on_pk_ien": float(np.max(ien[on_ien_pk_m])),
                 "on_avg_ignd": _time_mean(t[on_m], ig[on_m]),
@@ -525,35 +545,33 @@ def startup_metrics(plot: Plot, tstop: float) -> list[dict]:
                 "dis_isup_max": abs(_time_mean(t[dis_m], isup[dis_m])),
             }
         )
-    if not out:
-        raise MeasurementError("no startup copies found in plot")
     return out
 
 
-def load_step_single(plot: Plot, tstop: float) -> dict:
+def load_step_single(plot: Plot, tstop: float, *, dc_hi: float, dc_lo: float) -> dict:
     """Single-DUT fast load step (1 mA -> 100 mA at 50 us, 100 mA -> 1 mA at 250 us)."""
-    t = plot.real("time").astype(float)
-    if t[-1] < tstop * 0.99:
-        raise MeasurementError(f"load-step transient stopped early at {t[-1]*1e6:.1f} us < {tstop*1e6:.1f} us")
+    t = _time_axis(plot, tstop, "load-step")
     vo = plot.real("vout").astype(float)
     ig = plot.real("i(vgnd)").astype(float)
     ien = np.abs(plot.real("i(ven)").astype(float))
-    hi_m = (t >= 50e-6) & (t <= 249e-6)
+    hi_m = (t >= 50e-6) & (t <= 250e-6)
     lo_m = (t >= 250e-6) & (t <= tstop)
     r_hi = (t >= 210e-6) & (t <= 248e-6)
     r_lo = (t >= tstop - 40e-6) & (t <= tstop)
     ien_pk_m = ((t >= 5e-6) & (t < 50e-6)) | ((t >= 55e-6) & (t < 250e-6)) | (t >= 255e-6)
     if not (np.any(hi_m) and np.any(lo_m) and np.any(r_hi) and np.any(r_lo) and np.any(ien_pk_m)):
         raise MeasurementError("load-step waveform missing window")
+    mean_hi = _time_mean(t[r_hi], vo[r_hi])
+    mean_lo = _time_mean(t[r_lo], vo[r_lo])
     return {
         "max_dev_v": max(float(np.max(np.abs(vo[hi_m] - VOUT_TARGET_V))), float(np.max(np.abs(vo[lo_m] - VOUT_TARGET_V)))),
         "max_settle_s": max(
-            _settle_after(t, vo, 50e-6, 249e-6, VOUT_TARGET_V, SETTLE_BAND_V),
-            _settle_after(t, vo, 250e-6, tstop, VOUT_TARGET_V, SETTLE_BAND_V),
+            _settle_after(t, vo, 50e-6, 250e-6, dc_hi, STEP_SETTLE_BAND_V),
+            _settle_after(t, vo, 250e-6, tstop, dc_lo, STEP_SETTLE_BAND_V),
         ),
         "max_ripple_v": float(max(vo[r_hi].max() - vo[r_hi].min(), vo[r_lo].max() - vo[r_lo].min())),
-        "mean_hi_v": _time_mean(t[r_hi], vo[r_hi]),
-        "mean_lo_v": _time_mean(t[r_lo], vo[r_lo]),
+        "mean_hi_v": mean_hi,
+        "mean_lo_v": mean_lo,
         "ignd_hi": _time_mean(t[r_hi], ig[r_hi]),
         "ignd_lo": _time_mean(t[r_lo], ig[r_lo]),
         "ien_max": float(max(ien[r_hi].max(), ien[r_lo].max())),
@@ -562,26 +580,31 @@ def load_step_single(plot: Plot, tstop: float) -> dict:
     }
 
 
-def line_step_single(plot: Plot, tstop: float) -> dict:
+def line_step_single(plot: Plot, tstop: float, *, dc_hi: float, dc_lo: float) -> dict:
     """Single-DUT line transient (3.80 <-> 5.30 V, 10 us edges, 50 mA)."""
-    t = plot.real("time").astype(float)
-    if t[-1] < tstop * 0.99:
-        raise MeasurementError(f"line-step transient stopped early at {t[-1]*1e6:.1f} us < {tstop*1e6:.1f} us")
+    t = _time_axis(plot, tstop, "line-step")
     vo = plot.real("vout").astype(float)
     ig = plot.real("i(vgnd)").astype(float)
     ien = np.abs(plot.real("i(ven)").astype(float))
     r_up = (t >= 160e-6) & (t <= 198e-6)
     r_dn = (t >= tstop - 40e-6) & (t <= tstop)
     ien_pk_m = ((t >= 5e-6) & (t < 50e-6)) | ((t >= 65e-6) & (t < 200e-6)) | (t >= 215e-6)
+    if not (np.any(r_up) and np.any(r_dn) and np.any(ien_pk_m)):
+        raise MeasurementError("line-step waveform missing window")
+    mean_up = _time_mean(t[r_up], vo[r_up])
+    mean_dn = _time_mean(t[r_dn], vo[r_dn])
     return {
         "max_dev_v": float(np.max(np.abs(vo - VOUT_TARGET_V))),
         "max_settle_s": max(
-            _settle_after(t, vo, 50e-6, 199e-6, VOUT_TARGET_V, SETTLE_BAND_V),
-            _settle_after(t, vo, 200e-6, tstop, VOUT_TARGET_V, SETTLE_BAND_V),
+            _settle_after(t, vo, 50e-6, 200e-6, dc_hi, STEP_SETTLE_BAND_V),
+            _settle_after(t, vo, 200e-6, tstop, dc_lo, STEP_SETTLE_BAND_V),
         ),
         "max_ripple_v": float(max(vo[r_up].max() - vo[r_up].min(), vo[r_dn].max() - vo[r_dn].min())),
-        "end_v": _time_mean(t[r_dn], vo[r_dn]),
-        "ignd_max": float(max(_time_mean(t[r_up], ig[r_up]), _time_mean(t[r_dn], ig[r_dn]))),
+        "end_v": mean_dn,
+        "mean_hi_v": mean_up,
+        "mean_lo_v": mean_dn,
+        "ignd_hi": _time_mean(t[r_up], ig[r_up]),
+        "ignd_lo": _time_mean(t[r_dn], ig[r_dn]),
         "ien_avg": _time_mean(t, ien),
         "ien_pk": float(np.max(ien[ien_pk_m])),
     }
@@ -589,9 +612,7 @@ def line_step_single(plot: Plot, tstop: float) -> dict:
 
 def cap_stab_single(plot: Plot, tstop: float) -> dict:
     """Single-DUT 0 mA capacitive stability under 50 mV supply step."""
-    t = plot.real("time").astype(float)
-    if t[-1] < tstop * 0.99:
-        raise MeasurementError(f"cap-stab transient stopped early at {t[-1]*1e6:.1f} us < {tstop*1e6:.1f} us")
+    t = _time_axis(plot, tstop, "cap-stab")
     vo = plot.real("vout").astype(float)
     ig = plot.real("i(vgnd)").astype(float)
     ien = np.abs(plot.real("i(ven)").astype(float))

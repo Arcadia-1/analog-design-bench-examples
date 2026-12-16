@@ -6,6 +6,6 @@ WORKDIR /app
 COPY starter/ /app/
 RUN rm -f /app/Dockerfile \
     && find /app \( -name '.DS_Store' -o -name '._*' -o -name '__pycache__' \) -prune -exec rm -rf {} + \
-    && chmod 0755 /app/signoff/run_bench.py /app/signoff/check_circuit.py \
+    && chmod 0755 /app/signoff/check_circuit.py \
     && chown -R agent:agent /app
 CMD ["bash"]

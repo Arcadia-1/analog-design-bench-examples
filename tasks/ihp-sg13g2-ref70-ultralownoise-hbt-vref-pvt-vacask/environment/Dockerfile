@@ -6,7 +6,7 @@ WORKDIR /app
 COPY starter/ /app/
 RUN rm -f /app/Dockerfile \
     && find /app \( -name '.DS_Store' -o -name '._*' -o -name '__pycache__' \) -prune -exec rm -rf {} + \
-    && for dir in /app /app/testbench /home/agent; do cp "$IHP_PDK_ROOT/libs.tech/vacask/.vacaskrc.toml" "$dir/"; done \
-    && chmod 0755 /app/signoff/run_bench.py /app/signoff/check_circuit.py \
+    && for dir in /app /home/agent; do cp "$IHP_PDK_ROOT/libs.tech/vacask/.vacaskrc.toml" "$dir/"; done \
+    && chmod 0755 /app/signoff/check_circuit.py \
     && chown -R agent:agent /app /home/agent
 CMD ["bash"]

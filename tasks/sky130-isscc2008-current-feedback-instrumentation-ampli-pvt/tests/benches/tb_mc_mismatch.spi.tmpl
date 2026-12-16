@@ -1,0 +1,81 @@
+* Hidden Fast Static Pelgrom Mismatch Bench (16 tt_mm seeds at 5.00 V, 27 C)
+.option seed=__SEED__
+.lib /opt/sky130/continuous/sky130.lib.spice tt_mm
+.include "__CIRCUIT__"
+.option reltol=1e-4 abstol=1e-12 vntol=1e-6 gmin=1e-12
+
+.temp 27
+
+Vvdd_src vdd_src 0 dc 5.0
+Vvdd     vdd_src vdd_dut dc 0
+Vvss     vss_dut 0 dc 0
+
+Vcm_src  vcm_node 0 dc 4.5
+Vdp_src  vinp_s vcm_node dc 0.0
+Vdn_src  vinn_s vcm_node dc 0.0
+Rsrc_p   vinp_s vinp_r 1k
+Rsrc_n   vinn_s vinn_r 1k
+Vinp_m   vinp_r vinp_dut dc 0
+Vinn_m   vinn_r vinn_dut dc 0
+
+Vref_src vref_ext 0 dc 2.5
+Rsrc_ref vref_ext vref_r 1k
+Vref_m   vref_r vref_dut dc 0
+
+R1       vout_ext vfb_ext 18k
+Rfb      vfb_ext vref_ext 2k
+Rload    vout_ext vref_ext 10k
+Vfb_m    vfb_ext vfb_dut dc 0
+Vout_m   vout_ext vout_dut dc 0
+
+Ven_src  en_s 0 dc 5.0
+Rsrc_en  en_s en_r 10k
+Ven_m    en_r en_dut dc 0
+
+Xdut vdd_dut vss_dut vinp_dut vinn_dut vref_dut vfb_dut vout_dut en_dut cfia
+
+.control
+set num_threads=1
+
+* 1. Nominal high-side Vcm = 4.50 V: Vs = -50, 0, +50 mV
+alter vcm_src = 4.50
+alter vdp_src = -0.025
+alter vdn_src = 0.025
+op
+let vo_m = v(vout_ext)
+set s_vom = $&vo_m
+destroy all
+
+alter vdp_src = 0
+alter vdn_src = 0
+op
+let vo_0 = v(vout_ext)
+set s_vo0 = $&vo_0
+destroy all
+
+alter vdp_src = 0.025
+alter vdn_src = -0.025
+op
+let vo_p = v(vout_ext)
+set s_vop = $&vo_p
+destroy all
+
+* 2. Mismatch DC CMRR endpoints: Vcm = 1.90 V and 4.95 V at Vs = 0
+alter vdp_src = 0
+alter vdn_src = 0
+alter vcm_src = 1.90
+op
+let vo_cmlo = v(vout_ext)
+set s_cmlo = $&vo_cmlo
+destroy all
+
+alter vcm_src = 4.95
+op
+let vo_cmhi = v(vout_ext)
+set s_cmhi = $&vo_cmhi
+destroy all
+
+echo MC_MM __SEED__ $s_vom $s_vo0 $s_vop $s_cmlo $s_cmhi
+quit
+.endc
+.end
