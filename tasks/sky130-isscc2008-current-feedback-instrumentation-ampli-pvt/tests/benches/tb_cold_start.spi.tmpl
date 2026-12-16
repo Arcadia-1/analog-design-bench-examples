@@ -1,0 +1,77 @@
+* Hidden Standalone UIC Slow Cold-Start & Live Enable/Disable/Re-Enable Wake-Up Bench
+.lib /opt/sky130/continuous/sky130.lib.spice __CORNER__
+.include "__CIRCUIT__"
+.option reltol=1e-4 abstol=1e-12 vntol=1e-6 gmin=1e-12
+
+.temp __TEMP__
+
+* Slow 30 us supply ramp from 0 V with EN=0 (blocks capacitive dV/dt kick-start cheats)
+Vvdd_src vdd_src 0 pwl(0 0 30u __VDD__ 160u __VDD__)
+Vvdd     vdd_src vdd_dut dc 0
+Vvss     vss_dut 0 dc 0
+
+Vcm_src  vcm_node 0 pwl(0 0 30u __VCM__ 160u __VCM__)
+Vdp_src  vinp_s vcm_node pwl(0 0 30u 0.025 160u 0.025)
+Vdn_src  vinn_s vcm_node pwl(0 0 30u -0.025 160u -0.025)
+Rsrc_p   vinp_s vinp_r 1k
+Rsrc_n   vinn_s vinn_r 1k
+Vinp_m   vinp_r vinp_dut dc 0
+Vinn_m   vinn_r vinn_dut dc 0
+
+Vref_src vref_ext 0 pwl(0 0 30u __VREF__ 160u __VREF__)
+Rsrc_ref vref_ext vref_r 1k
+Vref_m   vref_r vref_dut dc 0
+
+R1       vout_ext vfb_ext 18k
+Rfb      vfb_ext vref_ext 2k
+Rload    vout_ext vref_ext 10k
+Cload    vout_ext 0 100p
+Vfb_m    vfb_ext vfb_dut dc 0
+Vout_m   vout_ext vout_dut dc 0
+
+* Live mode transitions: 0..45u OFF -> 45u..85u ON (VIH) -> 85u..125u OFF (VIL) -> 125u..160u ON (VIH)
+Ven_src  en_s 0 pwl(0 0 45u 0 45.2u __VIH__ 85u __VIH__ 85.2u __VIL__ 125u __VIL__ 125.2u __VIH__ 160u __VIH__)
+Rsrc_en  en_s en_r 10k
+Ven_m    en_r en_dut dc 0
+
+Xdut vdd_dut vss_dut vinp_dut vinn_dut vref_dut vfb_dut vout_dut en_dut cfia
+
+.control
+set num_threads=1
+
+tran 50n 160u 0 200n uic
+
+let iout_s = (-i(vout_m) + abs(-i(vout_m))) / 2
+let idd_net = i(vvdd) - iout_s
+let i_vdd_abs = abs(i(vvdd))
+let vdiff_o = abs(v(vout_ext) - v(vref_ext))
+
+* 1. Pre-enable cold-start isolation [35u, 44u] (peak shutdown current avoids false stored-energy on ~nA idle)
+meas tran pre_vdiff max vdiff_o from=35u to=44u
+meas tran pre_isd   max i_vdd_abs from=35u to=44u
+
+* 2. First wake-up settled [70u, 83u] (avg idd_net triggers active stored-energy accounting)
+meas tran wk1_vo    avg v(vout_ext) from=70u to=83u
+meas tran wk1_idd   avg idd_net from=70u to=83u
+
+* 3. Live disable settled [115u, 123u]
+meas tran dis_vdiff max vdiff_o from=115u to=123u
+meas tran dis_isd   max i_vdd_abs from=115u to=123u
+
+* 4. Live re-enable settled [148u, 158u]
+meas tran wk2_vo    avg v(vout_ext) from=148u to=158u
+meas tran wk2_idd   avg idd_net from=148u to=158u
+
+* Full [0, 160u] unsigned pin current metering
+let i_in_abs = abs(i(vinp_m)) + abs(i(vinn_m)) + abs(i(vfb_m)) + abs(i(vref_m))
+let i_en_abs = abs(i(ven_m))
+meas tran i_in_avg avg i_in_abs from=0 to=160u
+meas tran i_en_avg avg i_en_abs from=0 to=160u
+meas tran i_en_pk1 max i_en_abs from=45.5u to=84.9u
+meas tran i_en_pk2 max i_en_abs from=125.5u to=159.9u
+
+echo TRAN_COLD __CORNER__ __TEMP__ __VDD__ $&pre_vdiff $&pre_isd $&wk1_vo $&wk1_idd $&dis_vdiff $&dis_isd $&wk2_vo $&wk2_idd $&i_in_avg $&i_en_avg $&i_en_pk1 $&i_en_pk2
+destroy all
+quit
+.endc
+.end

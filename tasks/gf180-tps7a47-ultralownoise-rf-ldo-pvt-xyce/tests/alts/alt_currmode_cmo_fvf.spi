@@ -125,10 +125,10 @@ MP_ZPMOFF vbp_ztc en_int vin vin pfet_06v0 w=4u l=1u m=1
 * ============================================================================
 * 3. Zero-Static-IQ Cascode-Switched Exact-Replica Fast-Charge (NR Startup)
 * ============================================================================
-* 3A. Diode-Clamped Digital ZTC One-Shot (~550 us pulse, clamped <= 2.3 V)
+* 3A. Diode-Clamped Digital ZTC One-Shot (~480 us nominal pulse, clamped <= 2.3 V)
 MP_TM_EN tm_src enb_int vin vin pfet_06v0 w=2u l=2u m=1
 MP_TM_CHG tm_cap vbp_ztc tm_src vin pfet_06v0 w=0.55u l=18u m=1
-XC_TM tm_cap gnd cap_mim_2f0ff c_width=78u c_length=78u m=1
+XC_TM tm_cap gnd cap_mim_2f0ff c_width=72u c_length=72u m=1
 MN_TMDIS tm_cap enb_int gnd gnd nfet_06v0 w=10u l=1u m=1
 MN_TMCL1 tm_cap tm_cap tmc1 gnd nfet_06v0 w=1u l=2u m=1
 MN_TMCL2 tmc1 tmc1 tmc2 gnd nfet_06v0 w=1u l=2u m=1

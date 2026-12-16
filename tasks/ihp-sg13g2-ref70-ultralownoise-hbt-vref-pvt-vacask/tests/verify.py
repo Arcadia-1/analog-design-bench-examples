@@ -25,7 +25,7 @@ TC_PVT_MAX_PPM = 50.0                                     # <= 50.0 ppm/C across
 
 NOISE_10K_MAX_NV = 25.0                                   # <= 25.0 nV/rtHz at 10 kHz (C_NR = 100 nF)
 NOISE_RMS_MAX_UV = 150.0                                  # <= 150.0 uVrms integrated 10 Hz..100 kHz
-NR_REDUCTION_MIN_DB = 6.0                                 # >= 6.0 dB reduction vs NR open (C_NR = 0)
+NR_REDUCTION_MIN_DB = 18.0                                # >= 18.0 dB reduction vs NR open (C_NR = 0)
 
 LINE_MAX_MV_PER_V = 1.0                                   # <= 1.0 mV/V across 2.0..3.3 V
 DROPOUT_0M_MAX_V = 3.0e-3                                 # <= 3.0 mV error at 1.80 V, 0 mA
@@ -36,7 +36,7 @@ KCL_LOADED_MAX_A = 600.0e-6                               # <= 600 uA internal c
 
 PSRR_1K_MIN_DB = 75.0                                     # >= 75.0 dB at 1 kHz
 PSRR_100K_MIN_DB = 55.0                                   # >= 55.0 dB at 100 kHz
-PSRR_MIN_DB = 0.0                                         # >= 0.0 dB across 100 Hz..1 MHz (no peaking)
+PSRR_MIN_DB = 30.0                                        # >= 30.0 dB across 100 Hz..1 MHz
 
 STEP_DROOP_MAX_V = 10.0e-3                                # <= 10.0 mV peak excursion vs fixed target op
 STEP_SETTLE_MAX_S = 10.0e-6                               # <= 10.0 us settling to +/-2.5 mV of target op
@@ -167,6 +167,7 @@ def start_job(corner, vdd, temp):
 
 def simulate(job, devices):
     label, deck = job
+    violations = []
     try:
         plots = rs.run_deck(deck, CIRCUIT)
         violations = rs.signoff_violations(devices, plots, f"{label}/")
@@ -180,7 +181,7 @@ def simulate(job, devices):
             metrics = rs.start_metrics(plots)
         return label, metrics, violations, None
     except rs.RunError as exc:
-        return label, None, [], str(exc)
+        return label, None, violations, str(exc)
 
 
 def _iq_matches_target(final_iq, target_iq):
@@ -372,8 +373,13 @@ def evaluate(results):
 
         if kind == "step":
             rec = {"target_v": target_v, "target_iq_ua": target_iq * 1e6}
-            if dc_ref is None or not (math.isfinite(target_v) and abs(target_v - dc_ref) <= TARGET_MATCH_V):
-                fail("capacitive_stability_and_load_step", f"{label}: target {target_v:.5f}V differs from DC bench")
+            if dc_ref is None:
+                dc_err = report["failed_runs"].get(f"dc/{corner}", "upstream DC run did not produce a reference")
+                fail("capacitive_stability_and_load_step", f"{label}: missing DC reference ({dc_err})")
+            elif not math.isfinite(target_v):
+                fail("capacitive_stability_and_load_step", f"{label}: non-finite target_v")
+            elif abs(target_v - dc_ref) > TARGET_MATCH_V:
+                fail("capacitive_stability_and_load_step", f"{label}: target {target_v:.5f}V differs from DC bench ({dc_ref:.5f}V, |diff|={abs(target_v - dc_ref)*1e3:.2f} mV > {TARGET_MATCH_V*1e3:g} mV)")
             for sname in ("tr_0p", "tr_100p", "tr_10n", "tr_1u"):
                 info = m["loads"].get(sname)
                 if info is None:
@@ -396,8 +402,13 @@ def evaluate(results):
 
         elif kind == "start":
             rec = {"target_v": target_v, "target_iq_ua": target_iq * 1e6}
-            if dc_ref is None or not (math.isfinite(target_v) and abs(target_v - dc_ref) <= TARGET_MATCH_V):
-                fail("enable_shutdown_and_coldstart", f"{label}: target {target_v:.5f}V differs from DC bench")
+            if dc_ref is None:
+                dc_err = report["failed_runs"].get(f"dc/{corner}", "upstream DC run did not produce a reference")
+                fail("enable_shutdown_and_coldstart", f"{label}: missing DC reference ({dc_err})")
+            elif not math.isfinite(target_v):
+                fail("enable_shutdown_and_coldstart", f"{label}: non-finite target_v")
+            elif abs(target_v - dc_ref) > TARGET_MATCH_V:
+                fail("enable_shutdown_and_coldstart", f"{label}: target {target_v:.5f}V differs from DC bench ({dc_ref:.5f}V, |diff|={abs(target_v - dc_ref)*1e3:.2f} mV > {TARGET_MATCH_V*1e3:g} mV)")
             for sname in ("tr_cold", "tr_en"):
                 info = m["runs"].get(sname)
                 if info is None:
@@ -435,6 +446,8 @@ def evaluate(results):
         (expected_sr - seen_labels, DEPENDENT_CHECKS["start"], "start"),
     ):
         if missing:
+            for label in sorted(missing):
+                report["failed_runs"].setdefault(label, "missing required run")
             for check in deps:
                 fail(check, f"missing {name} runs: {sorted(missing)[:3]}")
 
@@ -462,11 +475,7 @@ def main():
         results = list(pool.map(lambda j: simulate(j, devices), jobs))
     checks, reward, report = evaluate(results)
     report["total_seconds"] = round(time.monotonic() - t0, 2)
-    extra = [{
-        "name": "signoff_rules",
-        "status": "passed" if not report["violations"] else "failed",
-        "message": "; ".join(report["violations"][:3]),
-    }]
+    extra = [utils.signoff_test(report)]
     utils.write_results(LOG_DIR, checks, reward, report, extra_tests=extra)
     passed = sum(1 for ok, _ in checks.values() if ok)
     print(f"reward={reward} passed={passed}/{len(CHECKS)} violations={len(report['violations'])} "
@@ -475,8 +484,8 @@ def main():
         status = "PASS" if ok else "FAIL"
         tail = f" ({msgs[0]})" if msgs else ""
         print(f"  {status}  {name}{tail}")
-    if report["violations"]:
-        print(f"  FAIL  signoff_rules ({report['violations'][0]})")
+    if extra[0]["status"] == "failed":
+        print(f"  FAIL  signoff_rules ({extra[0]['message']})")
     return 0
 
 

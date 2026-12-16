@@ -1,0 +1,238 @@
+* Mutant 10: NMOS bulk tied to internal node sn1 instead of vss -> fails pre-sim legality check
+* Sky130 Bidirectional High-Side Current-Feedback Instrumentation Amplifier (CFIA)
+* Reference Architecture (ISSCC 2008 Paper 3.5):
+*   - Micro-power 3-stack CMOS enable buffer (< 0.2 uA crowbar at VIL=0.2*VDD / VIH=0.8*VDD)
+*   - Pure 1:8 vertical-PNP PTAT supply-independent current reference with fast deadlock-free startup
+*   - High-side wide native-NMOS (nfet_05v0_nvt) composite input transconductor (Gm_in, senses to VDD)
+*   - Ground-sensing split-bulk PMOS composite feedback transconductor (Gm_fb, 70/30 body-effect matched!)
+*   - Exact 1:1 matched output mirrors into matched-Monticelli folded-cascode summing stage
+*   - Matched l=0.8 um rail-to-rail Monticelli class-AB output stage + asymmetric dual Miller-Rz
+
+.subckt cfia vdd vss vinp vinn vref vfb vout en
+
+* ============================================================================
+* 1. Enable Buffer (3-stack long-L input stage -> < 0.2 uA crowbar at VIL/VIH)
+* ============================================================================
+Xep1a enb_p1 en vdd    vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.2 l=8.0 nf=1
+Xep1b enb_p2 en enb_p1 vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.2 l=8.0 nf=1
+Xep1c enb    en enb_p2 vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.2 l=8.0 nf=1
+Xen1a enb    en enb_n1 vss sky130_fd_pr__nfet_g5v0d10v5 w=0.5 l=8.0 nf=1
+Xen1b enb_n1 en enb_n2 vss sky130_fd_pr__nfet_g5v0d10v5 w=0.5 l=8.0 nf=1
+Xen1c enb_n2 en vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=0.5 l=8.0 nf=1
+
+Xep2  en_i enb vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.6 l=1.5 nf=1
+Xen2  en_i enb vss vss sky130_fd_pr__nfet_g5v0d10v5 w=0.8 l=1.5 nf=1
+
+Xep3  enb_b en_i vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.6 l=1.5 nf=1
+Xen3  enb_b en_i vss vss sky130_fd_pr__nfet_g5v0d10v5 w=0.8 l=1.5 nf=1
+
+* ============================================================================
+* 2. Pure 1:8 Vertical-PNP PTAT Current Reference (Iu ~ 6.1 uA at 27 C)
+* ============================================================================
+Xbp_l    e1     vbp  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=42 l=4.0 nf=7
+Xbp_r    e2_top vbp  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=42 l=4.0 nf=7
+XQ1      vss vss e1 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1 mult=1
+XRptat   e2_top e2 vss sky130_fd_pr__res_high_po w=1.0 l=28.2
+XQ2      vss vss e2 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=8 mult=8
+
+* 2-stage error amplifier forcing V(e2_top) == V(e1)
+Xea_t    ea_tail vbp    vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=21 l=4.0 nf=3
+Xea_p1   ea_n1   e1     ea_tail vdd sky130_fd_pr__pfet_g5v0d10v5 w=12 l=1.0 nf=4
+Xea_p2   ea_out  e2_top ea_tail vdd sky130_fd_pr__pfet_g5v0d10v5 w=12 l=1.0 nf=4
+Xea_n1   ea_n1   ea_n1  vss vss sky130_fd_pr__nfet_g5v0d10v5 w=4  l=2.0 nf=1
+Xea_n2   ea_out  ea_n1  vss vss sky130_fd_pr__nfet_g5v0d10v5 w=4  l=2.0 nf=1
+XC_ea    ea_out  vss sky130_fd_pr__cap_mim_m3_1 w=8 l=8
+Xbp_d    vbp     vbp    vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=42 l=4.0 nf=7
+Xea_drv  vbp     ea_out vss vss sky130_fd_pr__nfet_g5v0d10v5 w=8  l=4.0 nf=2
+Xsd_eao  ea_out  enb_b  vss vss sky130_fd_pr__nfet_g5v0d10v5 w=2  l=1.0 nf=1
+
+* High-frequency supply-tracking decoupling caps on bias lines
+XC_vbp   vbp     vdd sky130_fd_pr__cap_mim_m3_1 w=28 l=28
+XC_vbpc  vbpc    vdd sky130_fd_pr__cap_mim_m3_1 w=24 l=24
+XC_vbn   vbn     vss sky130_fd_pr__cap_mim_m3_1 w=20 l=20
+
+* Fast race-free vbn-monitored startup: kicks ea_out UP until vbn locks, then shuts 100% OFF (0 SOA!)
+Xst_enp  st_top  enb_b  vdd    vdd sky130_fd_pr__pfet_g5v0d10v5 w=2.0 l=0.5  nf=1
+XRst_up  st_top  st_det vss        sky130_fd_pr__res_xhigh_po   w=0.5 l=220.0
+Xst_mon  st_det  vbn    vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=24  l=1.0  nf=6
+Xsd_std  st_det  enb_b  vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=2.0 l=0.5  nf=1
+Xst_invp st_drv  st_det vdd    vdd sky130_fd_pr__pfet_g5v0d10v5 w=2.0 l=1.0  nf=1
+Xst_invn st_drv  st_det vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=1.0 l=1.0  nf=1
+Xst_k1   st_km   enb_b  vdd    vdd sky130_fd_pr__pfet_g5v0d10v5 w=6.0 l=1.0  nf=2
+Xst_k2   ea_out  st_drv st_km  vdd sky130_fd_pr__pfet_g5v0d10v5 w=6.0 l=1.0  nf=2
+
+* Soft shutdown clamps on bias rails
+Xsd_vbp   vbp    en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.5 l=2.0 nf=1
+Xsd_vbpc  vbpc   en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=0.8 l=4.0 nf=1
+Xsd_vbn   vbn    enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=1.5 l=2.0 nf=1
+Xsd_vbnc  vbnc   enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=0.8 l=4.0 nf=1
+
+* Reference mirrors: vbn (balanced Vov~0.28V), vbnc (~1.42V), vbpc (~VDD-1.48V)
+Xb_p2n   vbn   vbp   vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=42  l=4.0 nf=7
+Xb_nref  vbn   vbn   vss vss sky130_fd_pr__nfet_g5v0d10v5 w=10  l=5.0 nf=2
+
+Xb_p2nc  vbnc  vbp   vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=21  l=4.0 nf=3
+Xb_nc    vbnc  vbnc  vss vss sky130_fd_pr__nfet_g5v0d10v5 w=0.9 l=3.8 nf=1
+
+Xb_n2pc  vbpc  vbn   vss vss sky130_fd_pr__nfet_g5v0d10v5 w=5   l=5.0 nf=1
+Xb_pc    vbpc  vbpc  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.6 l=4.2 nf=1
+
+* ============================================================================
+* 3. High-Side Native-NMOS Composite Input Transconductor (Gm_in)
+*    I0 = 11.5*Iu (~70 uA @ 27C, ~55 uA @ -40C), Iloc = 0.75*Iu (~4.6 uA)
+* ============================================================================
+* Top long-L ultra-low-Vov PMOS current sources (12.25*Iu; exact l=4.0 match to Xbp_d; Vov=0.13V!)
+Xgi_tp1  dn1 vbp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=514.5 l=4.0 nf=105
+Xgi_tp2  dn2 vbp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=514.5 l=4.0 nf=105
+
+* Ultra-wide low-Vov input native NMOS voltage followers M1, M2 (480 um^2, W/L=333 -> tight CM1 & low 1/f!)
+Xgi_m1   dn1 vinp sn1 sn1 sky130_fd_pr__nfet_05v0_nvt w=400 l=1.2 nf=80
+Xgi_m2   dn2 vinn sn2 vss sky130_fd_pr__nfet_05v0_nvt w=400 l=1.2 nf=80
+
+* Wide matched degeneration resistor Rin (centered with 70/30 split-bulk Gm_fb!)
+XRin     sn1 sn2 vss sky130_fd_pr__res_high_po w=3.2 l=18.82
+
+* Local folded-cascode PMOS M3, M4 (0.75*Iu; dn1 sat at BOTH sf/125/3.3 CM2 & fs/-40/5.0!)
+Xgi_m3   gn5 vbpc dn1 vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.75 l=1.2 nf=1
+Xgi_m4   gn6 vbpc dn2 vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.75 l=1.2 nf=1
+
+Xgi_l1c  gn5     vbnc gi_l1s vss sky130_fd_pr__nfet_g5v0d10v5 w=9   l=0.5 nf=3
+Xgi_l1   gi_l1s  vbn  vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=7.5 l=5.0 nf=2
+Xgi_l2c  gn6     vbnc gi_l2s vss sky130_fd_pr__nfet_g5v0d10v5 w=9   l=0.5 nf=3
+Xgi_l2   gi_l2s  vbn  vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=7.5 l=5.0 nf=2
+
+* Fast local-loop compensation MIM caps (~0.2 pF) + shutdown clamps
+XC_gn5   gn5 vss sky130_fd_pr__cap_mim_m3_1 w=10 l=10
+XC_gn6   gn6 vss sky130_fd_pr__cap_mim_m3_1 w=10 l=10
+Xsd_gn5  gn5 enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=2 l=1.0 nf=1
+Xsd_gn6  gn6 enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=2 l=1.0 nf=1
+
+* Large-area long-L low-Vov NMOS current followers M5, M6 (11.5*Iu; 400 um^2, extra CM1 headroom!)
+Xgi_m5c  sn1 vbnc mc5 vss sky130_fd_pr__nfet_g5v0d10v5 w=200 l=0.8 nf=40
+Xgi_m5   mc5 gn5  vss vss sky130_fd_pr__nfet_g5v0d10v5 w=100 l=4.0 nf=25
+Xgi_m6c  sn2 vbnc mc6 vss sky130_fd_pr__nfet_g5v0d10v5 w=200 l=0.8 nf=40
+Xgi_m6   mc6 gn6  vss vss sky130_fd_pr__nfet_g5v0d10v5 w=100 l=4.0 nf=25
+
+* Exact 1:1 matched output mirror copies M5b, M6b (11.5*Iu; identical geometry!)
+Xgi_m5bc fold_p vbnc mc5b vss sky130_fd_pr__nfet_g5v0d10v5 w=200 l=0.8 nf=40
+Xgi_m5b  mc5b   gn5  vss  vss sky130_fd_pr__nfet_g5v0d10v5 w=100 l=4.0 nf=25
+Xgi_m6bc fold_n vbnc mc6b vss sky130_fd_pr__nfet_g5v0d10v5 w=200 l=0.8 nf=40
+Xgi_m6b  mc6b   gn6  vss  vss sky130_fd_pr__nfet_g5v0d10v5 w=100 l=4.0 nf=25
+
+* ============================================================================
+* 4. Ground-Sensing Split-Bulk (65/35) PMOS Composite Feedback Transconductor (Gm_fb)
+*    70% bulk=source (0% body effect) + 30% bulk=vdd -> balances VREFHI, Vref0, CM1 & CM2!
+* ============================================================================
+* Long-L low-noise NMOS sinks (12.25*Iu; exact l=5.0 match to Xb_nref; Vov~0.28V)
+Xgf_bn1  dp1 vbn vss vss sky130_fd_pr__nfet_g5v0d10v5 w=122.5 l=5.0 nf=25
+Xgf_bn2  dp2 vbn vss vss sky130_fd_pr__nfet_g5v0d10v5 w=122.5 l=5.0 nf=25
+
+* Split feedback PMOS voltage followers MP1a/2a (70%, bulk=source) + MP1b/2b (30%, bulk=vdd)
+Xgf_m1a  dp1 vfb  sp1a sp1a sky130_fd_pr__pfet_g5v0d10v5 w=540 l=1.0 nf=108
+Xgf_m2a  dp2 vref sp2a sp2a sky130_fd_pr__pfet_g5v0d10v5 w=540 l=1.0 nf=108
+Xgf_m1b  dp1 vfb  sp1b vdd  sky130_fd_pr__pfet_g5v0d10v5 w=230 l=1.0 nf=46
+Xgf_m2b  dp2 vref sp2b vdd  sky130_fd_pr__pfet_g5v0d10v5 w=230 l=1.0 nf=46
+
+* Split matched degeneration resistors (70% on bulk=source branch + 30% on bulk=vdd branch)
+XRfb_a   sp1a sp2a vss sky130_fd_pr__res_high_po w=2.8 l=25.0
+XRfb_b   sp1b sp2b vss sky130_fd_pr__res_high_po w=1.2 l=25.0
+
+* Local folded-cascode NMOS MN3, MN4 (0.75*Iu; dp1 ~ 0.42V -> Xgf_bn & MP1/2 deep sat at Vref=0!)
+Xgf_m3   gp5 vbnc dp1 vss sky130_fd_pr__nfet_g5v0d10v5 w=4.5 l=0.5 nf=1
+Xgf_m4   gp6 vbnc dp2 vss sky130_fd_pr__nfet_g5v0d10v5 w=4.5 l=0.5 nf=1
+
+Xgf_l1   gf_l1s vbp  vdd    vdd sky130_fd_pr__pfet_g5v0d10v5 w=31.5 l=4.0 nf=7
+Xgf_l1c  gp5    vbpc gf_l1s vdd sky130_fd_pr__pfet_g5v0d10v5 w=18   l=0.5 nf=6
+Xgf_l2   gf_l2s vbp  vdd    vdd sky130_fd_pr__pfet_g5v0d10v5 w=31.5 l=4.0 nf=7
+Xgf_l2c  gp6    vbpc gf_l2s vdd sky130_fd_pr__pfet_g5v0d10v5 w=18   l=0.5 nf=6
+
+* Fast local-loop compensation MIM caps (~0.2 pF) + shutdown clamps
+XC_gp5   gp5 vdd sky130_fd_pr__cap_mim_m3_1 w=10 l=10
+XC_gp6   gp6 vdd sky130_fd_pr__cap_mim_m3_1 w=10 l=10
+Xsd_gp5  gp5 en_i vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=2 l=1.0 nf=1
+Xsd_gp6  gp6 en_i vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=2 l=1.0 nf=1
+
+* Split PMOS current followers (70% -> sp1a/2a, 30% -> sp1b/2b; sum = 352 um exact 1:1 match to MP5b/6b!)
+Xgf_m5a  mpc5a gp5  vdd   vdd sky130_fd_pr__pfet_g5v0d10v5 w=248 l=3.2 nf=48
+Xgf_m5ca sp1a  vbpc mpc5a vdd sky130_fd_pr__pfet_g5v0d10v5 w=336 l=1.2 nf=56
+Xgf_m5s  mpc5b gp5  vdd   vdd sky130_fd_pr__pfet_g5v0d10v5 w=104 l=3.2 nf=20
+Xgf_m5cb sp1b  vbpc mpc5b vdd sky130_fd_pr__pfet_g5v0d10v5 w=144 l=1.2 nf=24
+
+Xgf_m6a  mpc6a gp6  vdd   vdd sky130_fd_pr__pfet_g5v0d10v5 w=248 l=3.2 nf=48
+Xgf_m6ca sp2a  vbpc mpc6a vdd sky130_fd_pr__pfet_g5v0d10v5 w=336 l=1.2 nf=56
+Xgf_m6s  mpc6b gp6  vdd   vdd sky130_fd_pr__pfet_g5v0d10v5 w=104 l=3.2 nf=20
+Xgf_m6cb sp2b  vbpc mpc6b vdd sky130_fd_pr__pfet_g5v0d10v5 w=144 l=1.2 nf=24
+
+* Exact 1:1 matched output mirror copies MP5b, MP6b DIRECT into fold_p/fold_n
+Xgf_m6b  fold_p gp6 vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=352 l=3.2 nf=64
+Xgf_m5b  fold_n gp5 vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=352 l=3.2 nf=64
+
+* ============================================================================
+* 5. Matched-Monticelli Folded-Cascode Summing Stage + l=0.8 Class-AB Output
+* ============================================================================
+* Top folding bias sources DIRECT into fold_p, fold_n (1.5*Iu ~ 9.2 uA each)
+Xsum_tp1  fold_p vbp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=63 l=4.0 nf=9
+Xsum_tp2  fold_n vbp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=63 l=4.0 nf=9
+
+* PMOS folded cascodes (1.5*Iu, w=60 l=1.2 -> EXACT match to Xgf_m5c -> V(fold_p)==V(mpc5)!)
+Xsum_fc1  v_gp_l vbpc fold_p vdd sky130_fd_pr__pfet_g5v0d10v5 w=60 l=1.2 nf=10
+Xsum_fc2  v_gp   vbpc fold_n vdd sky130_fd_pr__pfet_g5v0d10v5 w=60 l=1.2 nf=10
+
+* Left Monticelli replica (exact l=0.8 match to Xab_mn/Xab_mp -> V(v_gp_l)==V(v_gp) across VDD!)
+Xsum_lvln v_gp_l v_abn n_mir  vss sky130_fd_pr__nfet_g5v0d10v5 w=12.8 l=0.8 nf=2
+Xsum_lvlp n_mir  v_abp v_gp_l vdd sky130_fd_pr__pfet_g5v0d10v5 w=32   l=0.8 nf=4
+
+* High-swing long-L high-ro NMOS cascode current mirror (9.2 uA each; l_casc=1.2 -> deep sat at ff/125C!)
+Xsum_nc1  n_mir  vbnc   cm_p_s vss sky130_fd_pr__nfet_g5v0d10v5 w=56 l=1.2 nf=14
+Xsum_n1   cm_p_s n_mir  vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=24 l=5.0 nf=6
+Xsum_nc2  v_gn   vbnc   cm_n_s vss sky130_fd_pr__nfet_g5v0d10v5 w=56 l=1.2 nf=14
+Xsum_n2   cm_n_s n_mir  vss    vss sky130_fd_pr__nfet_g5v0d10v5 w=24 l=5.0 nf=6
+
+* Matched high-Z summing-node passivity damping resistors (~2.0 MOhm -> G1 > 0 & Re(Zout) > 0 at 100 Hz!)
+XRsum_l   n_mir vss vss sky130_fd_pr__res_xhigh_po w=0.5 l=500.0
+XRsum_r   v_gn  vss vss sky130_fd_pr__res_xhigh_po w=0.5 l=500.0
+
+* Cascoded Monticelli Class-AB bias generator (l=0.8 exact match to Xout_p/Xout_n!)
+Xab_p1   ab_p1s  vbp   vdd     vdd sky130_fd_pr__pfet_g5v0d10v5 w=31.5 l=4.0 nf=7
+Xab_p1c  v_abn   vbpc  ab_p1s  vdd sky130_fd_pr__pfet_g5v0d10v5 w=12   l=0.5 nf=3
+Xab_nd1  v_abn   v_abn ab_nmid vss sky130_fd_pr__nfet_g5v0d10v5 w=12.8 l=0.8 nf=2
+Xab_nd2  ab_nmid ab_nmid vss   vss sky130_fd_pr__nfet_g5v0d10v5 w=12.8 l=0.8 nf=2
+
+Xab_n1   ab_n1s  vbn   vss     vss sky130_fd_pr__nfet_g5v0d10v5 w=7.5  l=5.0 nf=2
+Xab_n1c  v_abp   vbnc  ab_n1s  vss sky130_fd_pr__nfet_g5v0d10v5 w=9    l=0.5 nf=3
+Xab_pd1  v_abp   v_abp ab_pmid vdd sky130_fd_pr__pfet_g5v0d10v5 w=32   l=0.8 nf=4
+Xab_pd2  ab_pmid ab_pmid vdd   vdd sky130_fd_pr__pfet_g5v0d10v5 w=32   l=0.8 nf=4
+
+* Right Monticelli floating-voltage class-AB mesh (l=0.8 exact match to Xout_p/Xout_n!)
+Xab_mn   v_gp v_abn v_gn vss sky130_fd_pr__nfet_g5v0d10v5 w=12.8 l=0.8 nf=2
+Xab_mp   v_gn v_abp v_gp vdd sky130_fd_pr__pfet_g5v0d10v5 w=32   l=0.8 nf=4
+
+* Minimal-Cgd soft shutdown clamps (no sn1/sn2 clamp -> zero Cgs kickback into vinp/vinn at wake-up!)
+Xsd_fp   fold_p  en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=0.5 l=0.5 nf=1
+Xsd_fn   fold_n  en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=0.5 l=0.5 nf=1
+Xsd_ab1  ab_p1s  en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=0.5 l=0.5 nf=1
+Xsd_sp1a sp1a    en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.0 l=0.5 nf=1
+Xsd_sp2a sp2a    en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.0 l=0.5 nf=1
+Xsd_sp1b sp1b    en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.0 l=0.5 nf=1
+Xsd_sp2b sp2b    en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.0 l=0.5 nf=1
+Xsd_vgp  v_gp    en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.5 l=0.5 nf=1
+Xsd_vgn  v_gn    enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=1.5 l=0.5 nf=1
+Xsd_vgpl v_gp_l  en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.5 l=0.5 nf=1
+Xsd_nmir n_mir   enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=1.5 l=0.5 nf=1
+Xsd_abn  v_abn   enb_b vss vss sky130_fd_pr__nfet_g5v0d10v5 w=1.0 l=0.5 nf=1
+Xsd_abp  v_abp   en_i  vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=1.0 l=0.5 nf=1
+
+* Class-AB Rail-to-Rail Output Stage (12x replica, l=0.8 -> high ro, >85 dB PSRR, fast wakeup!)
+Xout_p   vout v_gp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 w=384   l=0.8 nf=48
+Xout_n   vout v_gn vss vss sky130_fd_pr__nfet_g5v0d10v5 w=153.6 l=0.8 nf=16
+
+* High-frequency supply-tracking bootstrap cap on PMOS output gate
+XC_psrr  v_gp vdd sky130_fd_pr__cap_mim_m3_1 w=16 l=16
+
+* Asymmetric Dual Direct Miller + Rz Compensation (small C_mp -> >=35 dB WB PSRR, Re(Zout)>0 all loads!)
+XRz_p    vout  cmp_m vss sky130_fd_pr__res_high_po   w=1.0 l=5.0
+XC_mp    cmp_m v_gp      sky130_fd_pr__cap_mim_m3_1  w=28 l=28 m=2 mult=2
+XRz_n    vout  cmn_m vss sky130_fd_pr__res_high_po   w=1.0 l=5.0
+XC_mn    cmn_m v_gn      sky130_fd_pr__cap_mim_m3_1  w=28 l=28 m=10 mult=10
+
+.ends cfia

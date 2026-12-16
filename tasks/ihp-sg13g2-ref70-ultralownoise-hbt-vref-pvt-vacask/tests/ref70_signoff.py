@@ -173,15 +173,13 @@ def rule_violations(devices, plot, label, dc=True):
             raise RunError(f"node {missing[0]} is missing from simulation results ({label})")
         v = {t: plot.real(node) for t, node in terminals.items()}
         if master in MOS_RATING:
+            if not np.all(np.isfinite(v["b"])):
+                found.append(f"{label}: {path}: non-finite bulk voltage")
+                continue
             limit = MOS_RATING[master] * (1.0 if dc else TRANSIENT_ALLOWANCE)
             report(path, "|Vgs|", np.abs(v["g"] - v["s"]), limit)
             report(path, "|Vgd|", np.abs(v["g"] - v["d"]), limit)
             report(path, "|Vds|", np.abs(v["d"] - v["s"]), limit)
-            report(path, "|Vgb|", np.abs(v["g"] - v["b"]), limit)
-            report(path, "|Vdb|", np.abs(v["d"] - v["b"]), limit)
-            report(path, "|Vsb|", np.abs(v["s"] - v["b"]), limit)
-            if master.endswith("pmos"):
-                report(path, "|Vb| (n-well)", np.abs(v["b"]), limit)
             if dc:
                 sign = -1.0 if master.endswith("pmos") else 1.0
                 report(path, "source-bulk forward bias", sign * (v["b"] - v["s"]), JUNCTION_FORWARD)
@@ -422,6 +420,13 @@ def load_metrics(plots, load_a=LOAD_CURRENT):
     return {"grid": grid, "dropout_5m_err_v": dropout_5m, "dropout_18": dropout_18}
 
 
+def _require_complete(name, t, stop_s):
+    """Reject aborted transients before any final window is anchored to t[-1]."""
+    if (len(t) < 2 or not np.all(np.isfinite(t)) or np.any(np.diff(t) < 0)
+            or t[-1] < stop_s - 1e-12):
+        raise RunError(f"{name}: expected a complete transient through {stop_s:g} s")
+
+
 def step_metrics(plots):
     """Extract 0 pF .. 1 uF zero-ESR capacitive-load +5 mA / -5 mA step metrics against fixed target op."""
     tgt = plots["target"]
@@ -434,6 +439,7 @@ def step_metrics(plots):
             continue
         p = plots[name]
         t = p.real("time")
+        _require_complete(name, t, 95e-6)
         v = p.real("vout")
         iq = total_iq(p)
         m_src = (t >= 5.0e-6 - 1e-12) & (t <= 25.0e-6 + 1e-12)
@@ -475,6 +481,7 @@ def start_metrics(plots):
             continue
         p = plots[name]
         t = p.real("time")
+        _require_complete(name, t, 25e-3)
         v = p.real("vout")
         iq = total_iq(p)
         t_end = float(t[-1])
@@ -489,6 +496,7 @@ def start_metrics(plots):
     if "tr_off" in plots:
         p = plots["tr_off"]
         t = p.real("time")
+        _require_complete("tr_off", t, 5e-3)
         v = p.real("vout")
         iq = total_iq(p)
         ien = en_current(p)

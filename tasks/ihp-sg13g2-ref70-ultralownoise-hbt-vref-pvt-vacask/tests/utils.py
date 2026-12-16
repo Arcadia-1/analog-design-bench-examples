@@ -24,6 +24,18 @@ def available_cpus():
     return max(1, count)
 
 
+def signoff_test(report):
+    """An incomplete analysis cannot certify safe operation."""
+    reasons = list(report["violations"][:3])
+    failed = report["failed_runs"]
+    if failed:
+        label, error = next(iter(failed.items()))
+        detail = str(error or "missing results").splitlines()[0]
+        reasons.append(f"incomplete: {len(failed)} failed runs, first {label}: {detail}")
+    return {"name": "signoff_rules", "status": "failed" if reasons else "passed",
+            "message": " | ".join(reasons)}
+
+
 def write_results(log_dir, checks, reward, report, extra_tests=None):
     """Write Harbor flat-numeric reward.json, checks.json, new-ctrf.json, report.json, and signoff.json."""
     os.makedirs(log_dir, exist_ok=True)
@@ -35,7 +47,7 @@ def write_results(log_dir, checks, reward, report, extra_tests=None):
         json.dump(report.get("checks", {}), handle, indent=2, default=str)
     with open(os.path.join(log_dir, "reward.json"), "w") as handle:
         json.dump({"reward": reward, "tests_total": total, "tests_passed": passed,
-                   "partial": round(passed / total, 12) if total else 0.0}, handle)
+                   "partial": float(reward)}, handle)
     tests = [{"name": name, "status": "passed" if ok else "failed", "message": "; ".join(msgs[:3])}
              for name, (ok, msgs) in checks.items()]
     if extra_tests:

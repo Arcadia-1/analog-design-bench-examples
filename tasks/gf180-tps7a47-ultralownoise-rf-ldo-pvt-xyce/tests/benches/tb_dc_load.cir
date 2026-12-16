@@ -1,5 +1,5 @@
 * bench: dc_load
-* GF180MCU 3.30 V / 100 mA RF LDO: single-DUT DC load sweep (0..100 mA in 5 mA steps).
+* GF180MCU 3.30 V / 100 mA RF LDO: single-DUT DC load sweep (0..100 mA in 5 mA steps plus 1 mA).
 .include "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/design.xyce"
 .lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __MOS__
 .lib "/opt/gf180/pdk/gf180mcuD/libs.tech/xyce/sm141064.xyce" __BJT__
@@ -20,5 +20,5 @@ RESR vout vo_c 10m
 COUT vo_c 0 10u
 ILOAD vout 0 DC 0
 
-.dc ILOAD 0 100m 5m
+.dc ILOAD LIST 0 1m 5m 10m 15m 20m 25m 30m 35m 40m 45m 50m 55m 60m 65m 70m 75m 80m 85m 90m 95m 100m
 .end
