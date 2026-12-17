@@ -3,7 +3,9 @@
 Four canonical Harbor 1.3 analog IC design tasks covering all three open PDKs and all three simulators.
 An agent designs a transistor-level circuit in `/app/circuit.spi` (or `/app/circuit.sim` for VACASK) from a self-contained spec, runs static pre-flight checks, writes its own verification testbenches, and is graded by an isolated hidden verifier.
 
-Read **[`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md)** before authoring or reviewing a new task (all quality rules, anti-cheat/SOA pitfalls, Harbor packaging rules, and a copy-paste QC prompt live in that single file).
+Read **[`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md)** before authoring or reviewing a new task (all quality rules, anti-cheat/SOA/verifier pitfalls, Harbor packaging rules, and a copy-paste QC prompt live in that single file).
+
+> **Note on bundled templates:** The four packages under `tasks/` remain on the prior pre-freeze snapshot (shipping `signoff/check_circuit.py` and `µm²` sub-budgets). New flagship tasks must follow the latest standard in `TASK_QUALITY_STANDARD.md` (zero public `.py` checkers, title-free `spec/README.md`, single hidden `mm²` layout-planning area limit `<= 2.0×` ref, clean integer power `< 1.5×` ref, and performance-gated `[0, 1]` PA scoring).
 
 ## Canonical Templates (Pure PDK, Zero Public Benches)
 
