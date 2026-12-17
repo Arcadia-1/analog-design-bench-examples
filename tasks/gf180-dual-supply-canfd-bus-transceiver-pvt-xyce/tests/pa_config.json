@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "slot": 32,
+  "id": "gf180-dual-supply-canfd-bus-transceiver-pvt-xyce",
+  "area_max_um2": 60000.0,
+  "area_hard_abort_mult": 10.0,
+  "power_weight": 0.5,
+  "area_weight": 0.5,
+  "power": {
+    "key": "node_power_mw",
+    "mode": "lower_ratio",
+    "limit": 260.0,
+    "unit": "mW",
+    "extract": {
+      "source": "report_runs",
+      "field": "power_mw",
+      "agg": "max"
+    }
+  },
+  "power_checks": [
+    "active_node_power"
+  ],
+  "area_checks": []
+}

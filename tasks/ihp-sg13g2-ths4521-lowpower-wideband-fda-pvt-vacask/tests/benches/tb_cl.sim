@@ -1,0 +1,111 @@
+ths4521 hidden closed-loop G=1, balance, VOCM AC/DC, and CMRR/PSRR PVT bench
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+model vcvs vcvs
+
+vdd (vdd 0) vsource dc=vsup mag=0
+vvocm (vocm_s 0) vsource dc=k_vcm*vsup+vcm_off+k_vh*(0.5*vsup-1.0) mag=0
+rvocm (vocm_s vocm) sg13g2_default_mod_r r=1k
+vpd (pd_s 0) vsource dc=vsup mag=0
+rpd (pd_s pd) sg13g2_default_mod_r r=1k
+
+vcm_s (cmin 0) vsource dc=vsup/2 mag=0
+vdm_dc (dm_n 0) vsource dc=vd_abs mag=0
+edp (inps cmin dm_n 0) vcvs gain=0.5
+edn (inms cmin dm_n 0) vcvs gain=-0.5
+vsin (sin_s inps) vsource dc=0 mag=1
+rsin (sin_s rgp_in) sg13g2_default_mod_r r=50
+rgp (rgp_in inp_s) sg13g2_default_mod_r r=1k
+rgn (inms   inm_s) sg13g2_default_mod_r r=1.05k
+rfp (outn   inp_s) sg13g2_default_mod_r r=1k
+rfn (outp   inm_s) sg13g2_default_mod_r r=1k
+vmp (inp_s  inp)   vsource dc=0
+vmn (inm_s  inm)   vsource dc=0
+
+xdut (vdd 0 inp inm vocm pd outp outn) fda
+rl (outp outn) sg13g2_default_mod_r r=1k
+clp (outp 0) sg13g2_default_mod_c c=2.1p
+cln (outn 0) sg13g2_default_mod_c c=1.9p
+
+control
+  options temp=__TEMP__ abstol=1e-9 op_itl=300 op_itlcont=250
+  var vsup=3.3
+  var k_vcm=0.5
+  var vcm_off=0
+  var k_vh=0
+  var vd_abs=0
+
+  // 1. G=1 SE-to-diff AC BW, peaking, and output balance (asymmetric 2.1p/1.9p load)
+  sweep k_vcm variable="k_vcm" values=[0.5]
+  sweep vcm_off variable="vcm_off" values=[0]
+  sweep k_vh variable="k_vh" values=[0]
+  sweep vd_abs variable="vd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_cl ac from=10k to=1G mode="dec" points=18
+
+  // 2. VOCM AC at 2 pF/side and 5 pF/side capacitive load
+  alter instance("vsin") mag=0
+  alter instance("vvocm") mag=1
+  alter instance("clp") c=2p
+  alter instance("cln") c=2p
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_cm2 ac from=10k to=500M mode="dec" points=18
+
+  alter instance("clp") c=5p
+  alter instance("cln") c=5p
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_cm5 ac from=10k to=500M mode="dec" points=18
+
+  // 3. Mid-VOCM DC OP, followed immediately by CMRR & PSRR at off-zero Vod = +1.0 V
+  alter instance("vvocm") mag=0
+  alter instance("clp") c=2p
+  alter instance("cln") c=2p
+
+  sweep k_vcm variable="k_vcm" values=[0.5]
+  sweep vcm_off variable="vcm_off" values=[0]
+  sweep k_vh variable="k_vh" values=[0]
+  sweep vd_abs variable="vd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_vm op
+
+  alter instance("vcm_s") mag=1
+  sweep k_vcm variable="k_vcm" values=[0.5]
+  sweep vcm_off variable="vcm_off" values=[0]
+  sweep k_vh variable="k_vh" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+  sweep vd_abs variable="vd_abs" from=0 to=1.05 mode="lin" points=10
+    analysis ac_cmrr ac from=10k to=10k mode="lin" points=1
+
+  alter instance("vcm_s") mag=0
+  alter instance("vdd") mag=1
+  sweep k_vcm variable="k_vcm" values=[0.5]
+  sweep vcm_off variable="vcm_off" values=[0]
+  sweep k_vh variable="k_vh" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+  sweep vd_abs variable="vd_abs" from=0 to=1.05 mode="lin" points=10
+    analysis ac_psrr ac from=10k to=10k mode="lin" points=1
+  alter instance("vdd") mag=0
+
+  // 4. Low & High VOCM DC tracking (1.0 V and VDD - 1.0 V with smooth continuation from VDD/2)
+  sweep k_vcm variable="k_vcm" values=[0]
+  sweep vcm_off variable="vcm_off" values=[1.0]
+  sweep k_vh variable="k_vh" values=[0]
+  sweep vd_abs variable="vd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_vl op
+
+  sweep k_vcm variable="k_vcm" values=[0.5]
+  sweep vcm_off variable="vcm_off" values=[0]
+  sweep vd_abs variable="vd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+  sweep k_vh variable="k_vh" values=[0, 0.5, 1]
+    analysis op_vh op
+endc

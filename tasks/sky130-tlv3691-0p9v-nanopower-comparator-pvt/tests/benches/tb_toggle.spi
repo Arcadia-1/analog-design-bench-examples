@@ -1,0 +1,50 @@
+* Hidden bench 3: 4.0 kHz continuous RRIO toggle into CL = 15 pF across 3 Vcm levels
+* with metered average dynamic supply current and input power.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-6
+
+VSS vss 0 0
+VDD vdd 0 {{VDD}}
+* Keep the common supply and return. Zero-volt probes measure each DUT's
+* delivered current, with I(VDD) = I(VDD_LO) + I(VDD_MD) + I(VDD_HI).
+VDD_LO vdd_lo vdd 0
+VDD_MD vdd_md vdd 0
+VDD_HI vdd_hi vdd 0
+
+* ---- Channel LO: Vcm = 0.05 * VDD, 4.0 kHz (+/-50 mV) ----
+VINN_LO inn_lo_s 0 {{VCM_LO}}
+RINN_LO inn_lo_s inn_lo 10k
+VINP_LO inp_lo_s 0 PULSE({{LO_M50}} {{LO_P50}} 50u 200n 200n 124.8u 250u)
+RINP_LO inp_lo_s inp_lo 10k
+XDUT_LO vdd_lo vss inp_lo inn_lo out_lo nanopower_comparator
+CL_LO out_lo 0 15p
+
+* ---- Channel MD: Vcm = 0.50 * VDD, 4.0 kHz (+/-50 mV) ----
+VINN_MD inn_md_s 0 {{VCM_MD}}
+RINN_MD inn_md_s inn_md 10k
+VINP_MD inp_md_s 0 PULSE({{MD_M50}} {{MD_P50}} 50u 200n 200n 124.8u 250u)
+RINP_MD inp_md_s inp_md 10k
+XDUT_MD vdd_md vss inp_md inn_md out_md nanopower_comparator
+CL_MD out_md 0 15p
+
+* ---- Channel HI: Vcm = 0.95 * VDD, 4.0 kHz (+/-50 mV) ----
+VINN_HI inn_hi_s 0 {{VCM_HI}}
+RINN_HI inn_hi_s inn_hi 10k
+VINP_HI inp_hi_s 0 PULSE({{HI_M50}} {{HI_P50}} 50u 200n 200n 124.8u 250u)
+RINP_HI inp_hi_s inp_hi 10k
+XDUT_HI vdd_hi vss inp_hi inn_hi out_hi nanopower_comparator
+CL_HI out_hi 0 15p
+
+.control
+set noaskquit
+set filetype=binary
+foreach tc -40 27 85
+  option temp=$tc
+  tran 2u 1650u 0 4u
+  write out_{$tc}.raw all
+  destroy all
+end
+quit
+.endc
+.end

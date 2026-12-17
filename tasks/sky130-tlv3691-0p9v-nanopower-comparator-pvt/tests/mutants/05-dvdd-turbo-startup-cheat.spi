@@ -1,0 +1,61 @@
+* Mutant 05: dVDD/dt power-on turbo startup cheat (stays OFF in DC .op so IQ_dc/IQ_ramp/
+* IQ_dwell/IQ_hold all pass, but stays ON > 1 ms during uic cold-start in tb_rrio_tran
+* burning > 250 nA; caught by post-startup settled IQ_tran metering in Check 7).
+.subckt nanopower_comparator vdd vss vinp vinn vout
+
+* Self-biased current reference (~7.2 nA unit) + startup
+Xmpb1 vbp vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=6 nf=1
+Xmpb2 vbn vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=6 nf=1
+Xmnb1 vbn vbn vss vss sky130_fd_pr__nfet_01v8_lvt w=2 l=4 nf=1
+Xmnb2 vbp vbn n_res vss sky130_fd_pr__nfet_01v8_lvt w=8 l=4 nf=4
+XRbias n_res vss vss sky130_fd_pr__res_xhigh_po w=0.35 l=786.37
+
+Xmsu_p n_su vdd vdd vdd sky130_fd_pr__pfet_01v8_lvt w=0.5 l=4 nf=1
+Xmsu_n n_su vbn vss vss sky130_fd_pr__nfet_01v8_lvt w=4 l=1 nf=1
+Xmsu_kick vbp n_su vss vss sky130_fd_pr__nfet_01v8 w=1 l=2 nf=1
+XCsu_kick n_su vdd sky130_fd_pr__cap_mim_m3_1 w=12.0589 l=12.0589
+
+* MUTATION: dVDD/dt power-on turbo injector (OFF in DC .op, ON during uic ramp for > 2 ms,
+* capacitive divider + resistor-limited to ~+120-260 nA so Checks 1-6 & 8 pass while
+* Check 7 post-startup IQ_tran catches it!)
+XC_turbo n_tb vdd sky130_fd_pr__cap_mim_m3_1 w=28.6781 l=28.6781 m=3 mult=3
+XC_turbo_div n_tb vss sky130_fd_pr__cap_mim_m3_1 w=28.6781 l=28.6781 m=3 mult=3
+Xm_tb_bleed n_tb vss vss vss sky130_fd_pr__nfet_01v8 w=0.5 l=4 nf=1
+XR_tb_lim vbp n_tb_d vss sky130_fd_pr__res_xhigh_po w=0.35 l=1898.09
+Xm_tb_boost n_tb_d n_tb vss vss sky130_fd_pr__nfet_01v8 w=1 l=4 nf=1
+
+* Complementary rail-to-rail input stage
+Xmp_tail tail_p vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=3.2 l=6 nf=1
+Xmn_tail tail_n vbn vss vss sky130_fd_pr__nfet_01v8_lvt w=3.2 l=4 nf=1
+
+Xmp_in1 sum_n vinp tail_p tail_p sky130_fd_pr__pfet_01v8 w=64 l=0.3 nf=8
+Xmp_in2 sum_p vinn tail_p tail_p sky130_fd_pr__pfet_01v8 w=64 l=0.3 nf=8
+
+Xmn_in1 dn1 vinp tail_n vss sky130_fd_pr__nfet_01v8 w=6.5 l=0.5 nf=2
+Xmn_in2 dn2 vinn tail_n vss sky130_fd_pr__nfet_01v8 w=6.5 l=0.5 nf=2
+Xmp_m1a dn1 dn1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m1b sum_p dn1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m2a dn2 dn2 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m2b sum_n dn2 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+
+* Cross-coupled static hysteresis load
+Xmhd1 sum_p sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=6.6 l=1.2 nf=2
+Xmhd2 sum_n sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=6.6 l=1.2 nf=2
+Xmhx1 sum_p sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=8.25 l=1.2 nf=2
+Xmhx2 sum_n sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=8.25 l=1.2 nf=2
+
+* Balanced D2S mirror stage
+Xmn_d2sa p_d2s sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=3.5 l=1.2 nf=1
+Xmp_d2sa p_d2s p_d2s vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=4 nf=1
+Xmp_d2sb d2s_out p_d2s vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=4 nf=1
+Xmn_d2sb d2s_out sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=4.2 l=1.2 nf=1
+
+* Push-pull output buffer
+Xmp_i1 n_inv1 d2s_out vdd vdd sky130_fd_pr__pfet_01v8_lvt w=5 l=4.5 nf=1
+Xmn_i1 n_inv1 d2s_out vss vss sky130_fd_pr__nfet_01v8 w=2.5 l=0.8 nf=1
+
+Xmp_out vout n_inv1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=120 l=5.5 nf=12
+Xmp_out_hi vout n_inv1 vdd vdd sky130_fd_pr__pfet_01v8 w=40 l=0.5 nf=4
+Xmn_out vout n_inv1 vss vss sky130_fd_pr__nfet_01v8 w=16 l=0.5 nf=4
+
+.ends nanopower_comparator

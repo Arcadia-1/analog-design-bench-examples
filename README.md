@@ -1,20 +1,18 @@
 # Analog Design Bench: Example Tasks
 
-Four canonical Harbor 1.3 analog IC design tasks covering all three open PDKs and all three simulators.
-An agent designs a transistor-level circuit in `/app/circuit.spi` (or `/app/circuit.sim` for VACASK) from a self-contained spec, runs static pre-flight checks, writes its own verification testbenches, and is graded by an isolated hidden verifier.
+Four finalized Harbor 1.3 flagship analog IC design tasks covering all three open PDKs and all three simulators (synced verbatim from the frozen V3 release).
+An agent designs a transistor-level circuit in `/app/circuit.spi` (or `/app/circuit.sim` for VACASK) from a self-contained spec, authors and runs its own local verification testbenches, and is graded by an isolated hidden verifier with unified `mm²` layout-planning area budgeting and performance-gated `[0, 1]` Power+Area scoring.
 
 Read **[`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md)** before authoring or reviewing a new task (all quality rules, anti-cheat/SOA/verifier pitfalls, Harbor packaging rules, and a copy-paste QC prompt live in that single file).
 
-> **Note on bundled templates:** The four packages under `tasks/` remain on the prior pre-freeze snapshot (shipping `signoff/check_circuit.py` and `µm²` sub-budgets). New flagship tasks must follow the latest standard in `TASK_QUALITY_STANDARD.md` (zero public `.py` checkers, title-free `spec/README.md`, single hidden `mm²` layout-planning area limit `<= 2.0×` ref, clean integer power `< 1.5×` ref, and performance-gated `[0, 1]` PA scoring).
-
-## Canonical Templates (Pure PDK, Zero Public Benches)
+## Canonical Templates (Pure PDK, Zero Public Benches or Checkers)
 
 | Task | PDK | Simulator | Domain | Highlights |
 | --- | --- | --- | --- | --- |
-| `sky130-isscc2008-current-feedback-instrumentation-ampli-pvt` | Sky130 | ngspice | Precision CFIA | Pure PDK, MOS/R/C area caps (`<= 30,000 um²`), 16-seed Pelgrom MC, wideband PSRR, `Re(Z_out) > 0`, `chmod -R a+rX /opt/analog-arena` |
-| `gf180-tps7a47-ultralownoise-rf-ldo-pvt-xyce` | GF180MCU | Xyce | Ultra-Low-Noise RF LDO | Pure PDK, paired `.op`/`.ac`/`.noise` SOA, area/cap caps, fast-charge startup |
-| `ihp-sg13g2-ref70-ultralownoise-hbt-vref-pvt-vacask` | IHP SG13G2 | VACASK | HBT Bandgap VREF | Pure PDK, VACASK `.sim` single-pass comment checker, HBT/MOS SOA, `C_NR` noise reduction |
-| `ihp-sg13g2-cml-to-cmos-converter-pvt` | IHP SG13G2 | ngspice | 4 Gb/s CML-to-CMOS | Pure PDK, 30-point PVT bounding box, PRBS7 eye/DDJ, anti-reservoir power metering, 2 alts |
+| `sky130-tlv3691-0p9v-nanopower-comparator-pvt` | Sky130 | ngspice 47 | 0.9 V Nanopower Comparator | Pure PDK, `<= 0.01 mm²` layout area, `<= 1.2 µA` PVT power, static hysteresis + Pelgrom MC, structured `power_metrics.json`, 1 alt + 10 mutants |
+| `gf180-dual-supply-canfd-bus-transceiver-pvt-xyce` | GF180MCU | Xyce 7.10 | Dual-Supply CAN FD Transceiver | Pure PDK, 5 Mb/s CAN FD + wake filter + fault recovery, `<= 0.06 mm²` layout area, structured `power_metrics.json`, 1 alt + 13 mutants |
+| `ihp-sg13g2-ths4521-lowpower-wideband-fda-pvt-vacask` | IHP SG13G2 | VACASK 0.3.4 | Low-Power Wideband FDA | Pure PDK VACASK `.sim`, NRI/RRO + continuous-time VOCM + power-down, HBT/MOS SOA, `<= 0.08 mm²` layout area, structured `power_metrics.json`, 1 alt + 10 mutants |
+| `ihp-sg13g2-sar-adc-7bit-300msps-pvt-mc` | IHP SG13G2 | ngspice 46 | 300 MS/s 7-bit SAR ADC | Pure PDK + 84-cell `sg13g2_*` standard-cell area model (`<= 0.003 mm²`), coherent FFT ENOB/SFDR + Pelgrom MC, structured `power_metrics.json`, 1 alt + 9 mutants |
 
 ## Package Layout
 
@@ -24,19 +22,18 @@ tasks/<pdk>-<circuit>-<scope>[-xyce|-vacask]/
 ├── task.toml                        # Harbor 1.3 contract (7200 s agent / 3600 s verifier, no-network)
 ├── environment/
 │   ├── Dockerfile                   # offline, user `agent` (uid 1000), no apt-get / git init
-│   ├── analog-arena/                # (Sky130 only) shared checker + SKY130_NETLIST_GUIDE.md
 │   └── starter/
 │       ├── circuit.{spi,sim}        # empty top-level .subckt skeleton
-│       ├── spec/README.md           # single self-contained spec, fixtures, PDK paths & SOA rules
-│       └── signoff/check_circuit.py # static legality/budget checker only (no tb_* / run_bench.py)
-├── solution/                        # reference circuit + solve.sh (scores 1.0)
-└── tests/                           # independent verifier Dockerfile, 3300 s test.sh, verify.py,
-                                     # hidden benches/, >=1 alts/ (score 1.0), 5–10 mutants/ (score 0.0)
+│       └── spec/README.md           # title-free self-contained spec, fixtures, PDK paths & area/power budgets (zero public .py scripts)
+├── solution/                        # reference circuit + solve.sh (scores reward=1, pa_score=1.0)
+└── tests/                           # independent verifier Dockerfile, 3300 s test.sh (with PA scorer),
+                                     # pa_config.json, hidden check_circuit.py, verify.py (emits power_metrics.json),
+                                     # hidden benches/, >=1 alts/ (score 1.0), 9–13 mutants/ (score 0.0)
 ```
 
 ## Pinned Simulator Base Images
 
-Build offline directly from one of these pinned `Arcadia-1/circuit-bench-toolchains` digests (Sky130 tasks must add `RUN chmod -R a+rX /opt/analog-arena`):
+Build offline directly from one of these pinned `Arcadia-1/circuit-bench-toolchains` digests:
 
 | Toolchain | Task ID | Pinned Digest |
 | --- | --- | --- |

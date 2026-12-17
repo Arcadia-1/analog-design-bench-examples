@@ -1,0 +1,42 @@
+* Hidden bench 4b: 2.0 ms static deadband dwell at Vdiff = 0 mV followed by a
+* 20 kHz +/-1.5 mV noise-burst chatter immunity test, plus active dwell IQ metering.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-6
+
+VSS vss 0 0
+VDD vdd 0 {{VDD}}
+* Meter each DUT separately at the same ideal supply voltage.
+VDD_H vdd_h vdd 0
+VDD_L vdd_l vdd 0
+
+* ---- Dwell HIGH: latch HIGH (+50 mV), dwell 2 ms at Vdiff=0, then +/-1.5 mV 20 kHz burst ----
+VINN_H inn_h_s 0 {{VCM_MD}}
+RINN_H inn_h_s inn_h 10k
+VSTEP_H inp_h_dc 0 PWL(0 {{MD_P50}} 300u {{MD_P50}} 301u {{VCM_MD}})
+VNOISE_H inp_h_s inp_h_dc SIN(0 1.5m 20k 2301u 0 0)
+RINP_H inp_h_s inp_h 10k
+XDUT_H vdd_h vss inp_h inn_h out_dwh nanopower_comparator
+CL_H out_dwh 0 15p
+
+* ---- Dwell LOW: latch LOW (-50 mV), dwell 2 ms at Vdiff=0, then +/-1.5 mV 20 kHz burst ----
+VINN_L inn_l_s 0 {{VCM_MD}}
+RINN_L inn_l_s inn_l 10k
+VSTEP_L inp_l_dc 0 PWL(0 {{MD_M50}} 300u {{MD_M50}} 301u {{VCM_MD}})
+VNOISE_L inp_l_s inp_l_dc SIN(0 1.5m 20k 2301u 0 0)
+RINP_L inp_l_s inp_l 10k
+XDUT_L vdd_l vss inp_l inn_l out_dwl nanopower_comparator
+CL_L out_dwl 0 15p
+
+.control
+set noaskquit
+set filetype=binary
+foreach tc -40 27 85
+  option temp=$tc
+  tran 2u 3350u 0 5u
+  write out_{$tc}.raw all
+  destroy all
+end
+quit
+.endc
+.end

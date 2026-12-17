@@ -1,0 +1,75 @@
+* Hidden bench 4c: 100.0 s DC bistability hold across all 3 RRIO common-mode levels
+* (V_CM = 0.05, 0.50, 0.95 * VDD) at V_diff = 0 mV, verifying genuine static DC
+* positive-feedback hysteresis (5x beyond ngspice gmin * 20 pF decay ceiling) and
+* settled hold quiescent current IQ_hold.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-6 method=gear
+
+VSS vss 0 0
+VDD vdd 0 {{VDD}}
+* Meter each DUT separately at the same ideal supply voltage.
+VDD_LOH vdd_loh vdd 0
+VDD_LOL vdd_lol vdd 0
+VDD_MDH vdd_mdh vdd 0
+VDD_MDL vdd_mdl vdd 0
+VDD_HIH vdd_hih vdd 0
+VDD_HIL vdd_hil vdd 0
+
+* ---- V_CM = 0.05 * VDD: HIGH hold and LOW hold ----
+VINN_LOH inn_loh_s 0 {{VCM_LO}}
+RINN_LOH inn_loh_s inn_loh 10k
+VINP_LOH inp_loh_s 0 PWL(0 {{LO_P50}} 2m {{LO_P50}} 2.1m {{VCM_LO}} 100.0021 {{VCM_LO}})
+RINP_LOH inp_loh_s inp_loh 10k
+XDUT_LOH vdd_loh vss inp_loh inn_loh out_lo_h nanopower_comparator
+CL_LOH out_lo_h 0 15p
+
+VINN_LOL inn_lol_s 0 {{VCM_LO}}
+RINN_LOL inn_lol_s inn_lol 10k
+VINP_LOL inp_lol_s 0 PWL(0 {{LO_M50}} 2m {{LO_M50}} 2.1m {{VCM_LO}} 100.0021 {{VCM_LO}})
+RINP_LOL inp_lol_s inp_lol 10k
+XDUT_LOL vdd_lol vss inp_lol inn_lol out_lo_l nanopower_comparator
+CL_LOL out_lo_l 0 15p
+
+* ---- V_CM = 0.50 * VDD: HIGH hold and LOW hold ----
+VINN_MDH inn_mdh_s 0 {{VCM_MD}}
+RINN_MDH inn_mdh_s inn_mdh 10k
+VINP_MDH inp_mdh_s 0 PWL(0 {{MD_P50}} 2m {{MD_P50}} 2.1m {{VCM_MD}} 100.0021 {{VCM_MD}})
+RINP_MDH inp_mdh_s inp_mdh 10k
+XDUT_MDH vdd_mdh vss inp_mdh inn_mdh out_md_h nanopower_comparator
+CL_MDH out_md_h 0 15p
+
+VINN_MDL inn_mdl_s 0 {{VCM_MD}}
+RINN_MDL inn_mdl_s inn_mdl 10k
+VINP_MDL inp_mdl_s 0 PWL(0 {{MD_M50}} 2m {{MD_M50}} 2.1m {{VCM_MD}} 100.0021 {{VCM_MD}})
+RINP_MDL inp_mdl_s inp_mdl 10k
+XDUT_MDL vdd_mdl vss inp_mdl inn_mdl out_md_l nanopower_comparator
+CL_MDL out_md_l 0 15p
+
+* ---- V_CM = 0.95 * VDD: HIGH hold and LOW hold ----
+VINN_HIH inn_hih_s 0 {{VCM_HI}}
+RINN_HIH inn_hih_s inn_hih 10k
+VINP_HIH inp_hih_s 0 PWL(0 {{HI_P50}} 2m {{HI_P50}} 2.1m {{VCM_HI}} 100.0021 {{VCM_HI}})
+RINP_HIH inp_hih_s inp_hih 10k
+XDUT_HIH vdd_hih vss inp_hih inn_hih out_hi_h nanopower_comparator
+CL_HIH out_hi_h 0 15p
+
+VINN_HIL inn_hil_s 0 {{VCM_HI}}
+RINN_HIL inn_hil_s inn_hil 10k
+VINP_HIL inp_hil_s 0 PWL(0 {{HI_M50}} 2m {{HI_M50}} 2.1m {{VCM_HI}} 100.0021 {{VCM_HI}})
+RINP_HIL inp_hil_s inp_hil 10k
+XDUT_HIL vdd_hil vss inp_hil inn_hil out_hi_l nanopower_comparator
+CL_HIL out_hi_l 0 15p
+
+.control
+set noaskquit
+set filetype=binary
+foreach tc -40 27 85
+  option temp=$tc
+  tran 1m 100.0021 0 2.0
+  write out_{$tc}.raw all
+  destroy all
+end
+quit
+.endc
+.end

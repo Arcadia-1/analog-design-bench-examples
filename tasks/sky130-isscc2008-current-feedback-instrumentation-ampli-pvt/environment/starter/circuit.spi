@@ -1,4 +1,0 @@
-* Minimal Sky130 Current-Feedback Instrumentation Amplifier starter stub (scores 0.0)
-.subckt cfia vdd vss vinp vinn vref vfb vout en
-Xstub_out vout vss vss vss sky130_fd_pr__nfet_g5v0d10v5 w=1 l=1 nf=1
-.ends cfia

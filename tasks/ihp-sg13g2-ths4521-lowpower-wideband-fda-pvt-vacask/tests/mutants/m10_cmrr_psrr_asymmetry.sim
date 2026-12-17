@@ -1,0 +1,226 @@
+subckt fda (vdd vss inp inm vocm pd outp outn)
+  // ==== 0. Active-Low Power-Down Logic (pd <= 0.7 V OFF, pd >= 2.1 V ON) ====
+  xpd_p1 (pd_b1 pd    vdd vdd) sg13_hv_pmos w=1.6u l=5u
+  xpd_n1 (pd_b1 pd    vss vss) sg13_hv_nmos w=1.0u l=5u
+  xpd_p2 (pd_i2 pd_b1 vdd vdd) sg13_hv_pmos w=2.5u l=1.5u
+  xpd_n2 (pd_i2 pd_b1 vss vss) sg13_hv_nmos w=1.5u l=1.5u
+  xpd_p3 (pdb   pd_i2 vdd vdd) sg13_hv_pmos w=3.0u l=1.5u
+  xpd_n3 (pdb   pd_i2 vss vss) sg13_hv_nmos w=2.0u l=1.5u
+  xpd_p4 (pd_en pdb   vdd vdd) sg13_hv_pmos w=3.5u l=1.5u
+  xpd_n4 (pd_en pdb   vss vss) sg13_hv_nmos w=2.5u l=1.5u
+
+  // Soft power-down clamps
+  xcl_pbp  (pb_p   pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_pc1  (pc_1   pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_pb   (pb     pd_en vdd vdd) sg13_hv_pmos w=2u l=1.5u
+  xcl_pbc  (pbc    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.5u
+  xcl_vphi (vp_hi  pd_en vdd vdd) sg13_hv_pmos w=4u l=1.0u
+  xcl_vnhi (vn_hi  pd_en vdd vdd) sg13_hv_pmos w=4u l=1.0u
+  xcl_gpa  (gpa    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_gpb  (gpb    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_abp  (vb_abp pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_cmd1 (cm_d1  pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_cmd2 (cm_d2  pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_ald  (al_d   pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_srp1 (sr_p1  pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_srp2 (sr_p2  pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_na   (na     pd_en vdd vdd) sg13_hv_pmos w=1.5u l=2.0u
+  xcl_nbn  (nb_n   pd_en vdd vdd) sg13_hv_pmos w=1.5u l=2.0u
+  xcl_cmt  (cm_t   pd_en vdd vdd) sg13_hv_pmos w=1.5u l=2.0u
+
+  xcl_nbp  (nb_p   pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_nb   (nb     pdb   vss vss) sg13_hv_nmos w=2u l=1.5u
+  xcl_nbc  (nbc    pdb   vss vss) sg13_hv_nmos w=2u l=1.5u
+  xcl_nbdg (nb_deg pdb   vss vss) sg13_hv_nmos w=2u l=1.5u
+  xcl_vplo (vp_lo  pdb   vss vss) sg13_hv_nmos w=4u l=1.0u
+  xcl_vnlo (vn_lo  pdb   vss vss) sg13_hv_nmos w=4u l=1.0u
+  xcl_gna  (gna    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_gnb  (gnb    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_abn  (vb_abn pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_c2   (c_2    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_vrn  (vref_n pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_cmn1 (cm_n1  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_srn1 (sr_n1  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_srn2 (sr_n2  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_tail (tail   pdb   vss vss) sg13_hv_nmos w=1.5u l=2.0u
+  xcl_fa   (fa     pdb   vss vss) sg13_hv_nmos w=1.5u l=2.0u
+  xcl_fb   (fb     pdb   vss vss) sg13_hv_nmos w=1.5u l=2.0u
+
+  // ==== 1. Temp- & Supply-Stabilized CTAT + Self-Starting PTAT Bias ====
+  xsw_su (vdd_en pdb  vdd vdd) sg13_hv_pmos w=20u l=0.5u
+  xcr_pu (vdd_en c_2  vss)     rhigh        w=0.5u l=140u
+  xcp_2  (c_2    pb_p vdd vdd) sg13_hv_pmos w=6u   l=3u ng=2
+  xcn_2a (c_2    c_2  c_1 vss) sg13_hv_nmos w=3u   l=2u
+  xcn_2b (c_1    c_1  vss vss) sg13_hv_nmos w=3u   l=2u
+  xcn_sf (pc_1   c_2  c_s vss) sg13_hv_nmos w=6u   l=2u
+  xcr1   (c_s    c_sm vss)     rppd         w=1u   l=525u
+  xcr2   (c_sm   vss  vss)     rppd         w=1u   l=525u
+  xcp_m  (pc_1   pc_1 vdd vdd) sg13_hv_pmos w=6u   l=3u ng=2 m=2
+
+  xbp1   (nb_p pb_p vdd  vdd) sg13_hv_pmos w=6u l=3u ng=2 m=2
+  xbp2   (pb_p pb_p vdd  vdd) sg13_hv_pmos w=6u l=3u ng=2 m=2
+  xbn1   (nb_p nb_p vss  vss) sg13_hv_nmos w=4u l=3u m=1
+  xbn2   (pb_p nb_p bsrc vss) sg13_hv_nmos w=4u l=3u m=4
+  xbr    (bsrc vss  vss)      rppd         w=1u l=200u
+
+  xsu_p  (su   pc_1  vdd_en vdd) sg13_hv_pmos w=6u  l=2u
+  xsu_n  (su   nb_p  vss    vss) sg13_hv_nmos w=14u l=2u
+  xsu_cl (su   pdb   vss    vss) sg13_hv_nmos w=4u  l=0.6u
+  xsu_k  (pb_p su    vss    vss) sg13_hv_nmos w=1.8u l=3.0u
+
+  xsum_p1 (nb pb_p vdd vdd) sg13_hv_pmos w=12.0u l=3u ng=2 m=2
+  xsum_p2 (nb pc_1 vdd vdd) sg13_hv_pmos w=3.2u  l=3u ng=2 m=2
+  xsum_n  (nb nb   vss vss) sg13_hv_nmos w=9.0u l=3u ng=3 m=1
+  xsum_n2 (pb nb   vss vss) sg13_hv_nmos w=18u l=3u ng=3 m=2
+  xsum_pm (pb pb   vdd vdd) sg13_hv_pmos w=12u l=2u ng=2 m=2
+
+  xpbd    (pbc    pbc vdd vdd) sg13_hv_pmos w=2.2u l=1.8u
+  xpbn    (pbc    nb  vss vss) sg13_hv_nmos w=9u   l=3u ng=3
+  xnbp    (nbc    pb  vdd vdd) sg13_hv_pmos w=6u   l=2u
+  xnbd    (nbc    nbc vss vss) sg13_hv_nmos w=1.2u l=3.0u
+  xvrp    (vr_d   pb   vdd vdd) sg13_hv_pmos w=6.2u l=2u
+  xvr_c   (vref_n pbc  vr_d vdd) sg13_hv_pmos w=8u  l=0.5u
+  xvrr    (vref_n vss  vss)     rppd         w=1u  l=215u
+  xvpr    (vdd_en vref_p vss)   rppd         w=1u  l=215u
+  xvpn_c  (vref_p nbc  vpr_d vss) sg13_hv_nmos w=10u l=0.5u
+  xvpn    (vpr_d  nb   vss vss) sg13_hv_nmos w=9u  l=3u ng=3
+
+  xbnd_p  (nb_deg pb     vdd   vdd) sg13_hv_pmos w=12u l=2u ng=2 m=2
+  xbnd_c  (nb_deg nbc    bnd_d vss) sg13_hv_nmos w=24u l=0.45u ng=2 m=1
+  xbnd_n  (bnd_d  nb_deg bnd_s vss) sg13_hv_nmos w=34u l=1.7u ng=3 m=1
+  xbnd_r  (bnd_s  vss    vss)       rppd         w=2u  l=22u m=1
+
+  // ==== 2. Stage 1: NRI PMOS Folded Cascode + Balanced Dual Gain Boosters ====
+  xt0     (t0   pb  vdd  vdd) sg13_hv_pmos w=88u l=2u    ng=8  m=4
+  xt1     (tail pbc t0   vdd) sg13_hv_pmos w=88u l=0.5u  ng=8  m=4
+  xm1p    (fb   inp tail vdd) sg13_hv_pmos w=76u l=0.58u ng=8  m=9
+  xm1n    (fa   inm tail vdd) sg13_hv_pmos w=76u l=0.58u ng=8  m=9
+
+  xm3a    (fa nb_deg fa_s vss) sg13_hv_nmos w=192u l=1.7u ng=16 m=2
+  xm3b    (fb nb_deg fb_s vss) sg13_hv_nmos w=192u l=1.7u ng=16 m=2
+  xr3a    (fa_s vss vss) rppd w=2u l=3.9u m=2
+  xr3b    (fb_s vss vss) rppd w=2u l=3.9u m=2
+
+  xm5a    (vn_lo gna fa  vss) sg13_hv_nmos w=75u l=0.45u ng=8 m=1
+  xm5b    (vp_lo gnb fb  vss) sg13_hv_nmos w=75u l=0.45u ng=8 m=1
+  xrat    (rta   pb  vdd vdd) sg13_hv_pmos w=6u  l=2u
+  xrap1   (rda   vref_n rta rta) sg13_hv_pmos w=2.2u l=5u
+  xrap2   (gna   fa     rta rta) sg13_hv_pmos w=2.2u l=5u
+  xran1   (rda   rda    vss vss) sg13_hv_nmos w=8u l=2u
+  xran2   (gna   rda    vss vss) sg13_hv_nmos w=8u l=2u
+  cb_na   (gna   vss) cap_cmim w=16u l=16u
+
+  xrbt    (rtb   pb  vdd vdd) sg13_hv_pmos w=6u  l=2u
+  xrbp1   (rdb   vref_n rtb rtb) sg13_hv_pmos w=2.2u l=5u
+  xrbp2   (gnb   fb     rtb rtb) sg13_hv_pmos w=2.2u l=5u
+  xrbn1   (rdb   rdb    vss vss) sg13_hv_nmos w=8u l=2u
+  xrbn2   (gnb   rdb    vss vss) sg13_hv_nmos w=8u l=2u
+  cb_nb   (gnb   vss) cap_cmim w=16u l=16u
+
+  xm9a    (na    pb  vdd vdd) sg13_hv_pmos w=46.6u l=2u    ng=4  m=2
+  xm9b    (nb_n  pb  vdd vdd) sg13_hv_pmos w=46.6u l=2u    ng=4  m=2
+  xm7a    (vn_hi gpa na  vdd) sg13_hv_pmos w=105u  l=0.4u  ng=10 m=1
+  xm7b    (vp_hi gpb nb_n vdd) sg13_hv_pmos w=105u l=0.4u  ng=10 m=1
+  xqat    (qta   nb  vss vss) sg13_hv_nmos w=9u  l=3u ng=3
+  xqan1   (qda   vref_p qta vss) sg13_hv_nmos w=9u l=2.2u
+  xqan2   (gpa   na     qta vss) sg13_hv_nmos w=9u l=2.2u
+  xqap1   (qda   qda    vdd vdd) sg13_hv_pmos w=8u l=2u
+  xqap2   (gpa   qda    vdd vdd) sg13_hv_pmos w=8u l=2u
+  cb_pa   (gpa   vdd) cap_cmim w=16u l=16u
+
+  xqbt    (qtb   nb  vss vss) sg13_hv_nmos w=9u  l=3u ng=3
+  xqbn1   (qdb   vref_p qtb vss) sg13_hv_nmos w=9u l=2.2u
+  xqbn2   (gpb   nb_n   qtb vss) sg13_hv_nmos w=9u l=2.2u
+  xqbp1   (qdb   qdb    vdd vdd) sg13_hv_pmos w=8u l=2u
+  xqbp2   (gpb   qdb    vdd vdd) sg13_hv_pmos w=8u l=2u
+  cb_pb   (gpb   vdd) cap_cmim w=16u l=16u
+
+  // ==== 2B. Dead-Zone Input-Sensed Slew Booster ====
+  xsr_t1  (srt1  pb   vdd  vdd)  sg13_hv_pmos w=26u l=2u ng=2
+  xsr_1a  (sr_n1 inm  srt1 srt1) sg13_hv_pmos w=3.5u l=0.6u
+  xsr_1b  (vss   inp  srt1 srt1) sg13_hv_pmos w=28u l=0.6u ng=4
+  xsr_th1 (sr_n1 nb   vss  vss)  sg13_hv_nmos w=7u  l=3u
+  xsr_n1d (sr_n1 sr_n1 vss vss)  sg13_hv_nmos w=2u  l=0.6u
+  xsr_n1f (vp_lo sr_n1 vss vss)  sg13_hv_nmos w=80u l=0.6u ng=8
+  xsr_n1p (sr_m1 sr_n1 vss vss)  sg13_hv_nmos w=22u l=0.6u ng=2
+  xsr_mb1 (sr_m1 vss   vss)      rppd         w=1u  l=400u
+  xsr_n1c (sr_p1 nbc   sr_m1 vss) sg13_hv_nmos w=24u l=0.5u ng=2
+  xsr_p1d (sr_p1 sr_p1 vdd vdd)  sg13_hv_pmos w=2u  l=0.6u
+  xsr_pb1 (vdd   sr_p1 vss)      rppd         w=2u  l=20u
+  xsr_p1u (vn_hi sr_p1 vdd vdd)  sg13_hv_pmos w=80u l=0.6u ng=8
+
+  xsr_t2  (srt2  pb   vdd  vdd)  sg13_hv_pmos w=26u l=2u ng=2
+  xsr_2a  (sr_n2 inp  srt2 srt2) sg13_hv_pmos w=3.5u l=0.6u
+  xsr_2b  (vss   inm  srt2 srt2) sg13_hv_pmos w=28u l=0.6u ng=4
+  xsr_th2 (sr_n2 nb   vss  vss)  sg13_hv_nmos w=7u  l=3u
+  xsr_n2d (sr_n2 sr_n2 vss vss)  sg13_hv_nmos w=2u  l=0.6u
+  xsr_n2f (vn_lo sr_n2 vss vss)  sg13_hv_nmos w=80u l=0.6u ng=8
+  xsr_n2p (sr_m2 sr_n2 vss vss)  sg13_hv_nmos w=22u l=0.6u ng=2
+  xsr_mb2 (sr_m2 vss   vss)      rppd         w=1u  l=400u
+  xsr_n2c (sr_p2 nbc   sr_m2 vss) sg13_hv_nmos w=24u l=0.5u ng=2
+  xsr_p2d (sr_p2 sr_p2 vdd vdd)  sg13_hv_pmos w=2u  l=0.6u
+  xsr_pb2 (vdd   sr_p2 vss)      rppd         w=2u  l=20u
+  xsr_p2u (vp_hi sr_p2 vdd vdd)  sg13_hv_pmos w=80u l=0.6u ng=8
+
+  // ==== 3. High-gm Monticelli Class-AB Rail-to-Rail Output Stage ====
+  xab_p1  (ab_p1  ab_p1  vdd   vdd) sg13_hv_pmos w=16.5u l=0.4u  ng=2
+  xab_p2  (vb_abp vb_abp ab_p1 vdd) sg13_hv_pmos w=16.5u l=0.4u  ng=2
+  xab_pn  (vb_abp nb     vss   vss) sg13_hv_nmos w=19.5u l=3u    ng=3
+  xab_np  (vb_abn pb     vdd   vdd) sg13_hv_pmos w=13.0u l=2u    ng=2
+  xab_n2  (vb_abn vb_abn ab_n1 vss) sg13_hv_nmos w=8.2u l=0.45u
+  xab_n1  (ab_n1  ab_n1  vss   vss) sg13_hv_nmos w=8.2u l=0.45u
+
+  xab_pp  (vp_lo vb_abp vp_hi vdd) sg13_hv_pmos w=32u l=0.4u  ng=4
+  xab_pn2 (vp_hi vb_abn vp_lo vss) sg13_hv_nmos w=16u l=0.45u ng=2
+  xab_np2 (vn_lo vb_abp vn_hi vdd) sg13_hv_pmos w=32u l=0.4u  ng=4
+  xab_nn  (vn_hi vb_abn vn_lo vss) sg13_hv_nmos w=16u l=0.45u ng=2
+
+  xout_pp (outp vp_hi vdd vdd) sg13_hv_pmos w=96u l=0.4u  ng=8 m=3
+  xout_pn (outp vp_lo vss vss) sg13_hv_nmos w=48u l=0.45u ng=4 m=3
+  xout_np (outn vn_hi vdd vdd) sg13_hv_pmos w=96u l=0.4u  ng=8 m=3
+  xout_nn (outn vn_lo vss vss) sg13_hv_nmos w=48u l=0.45u ng=4 m=3
+
+  // ==== 4. Miller + LHP Nulling Resistor Compensation ====
+  xrz_pp (outp cz_pp vss) rppd w=2u l=9.6u
+  cc_pp  (cz_pp vp_hi) cap_cmim w=23.4u l=23.4u
+  xrz_pn (outp cz_pn vss) rppd w=2u l=9.6u
+  cc_pn  (cz_pn vp_lo) cap_cmim w=23.4u l=23.4u
+  xrz_np (outn cz_np vss) rppd w=2u l=9.6u
+  cc_np  (cz_np vn_hi) cap_cmim w=23.4u l=23.4u
+  xrz_nn (outn cz_nn vss) rppd w=2u l=9.6u
+  cc_nn  (cz_nn vn_lo) cap_cmim w=23.4u l=23.4u
+
+  // ==== 5. Well-Damped Direct-to-Output-Gate CMFB (1:1 fast mirror + wide diff pair + lead cap) ====
+  xcm_rp  (outp vcm_s vss) rppd w=1u l=130u
+  xcm_rn  (outn vcm_s vss) rppd w=1u l=130u
+  ccm_p   (outp vcm_s) cap_cmim w=31u l=31u
+  ccm_n   (outn vcm_s) cap_cmim w=31u l=31u
+
+  xcm_t   (cm_t  nb    vss  vss) sg13_hv_nmos w=29u l=3u   ng=4
+  xcm_m1  (cm_d1 vcm_s cm_t vss) sg13_hv_nmos w=92u l=0.5u ng=9
+  xcm_m2  (cm_d2 vocm  cm_t vss) sg13_hv_nmos w=92u l=0.5u ng=9
+  xcm_p1  (cm_d1 cm_d1 vdd  vdd) sg13_hv_pmos w=24u l=1.4u ng=3
+  xcm_p2  (cm_d2 cm_d2 vdd  vdd) sg13_hv_pmos w=24u l=1.4u ng=3
+
+  xcm_pa1 (cm_pa1 cm_d1  vdd    vdd) sg13_hv_pmos w=24u l=1.4u ng=3
+  xcm_pac (vp_hi  pb     cm_pa1 vdd) sg13_hv_pmos w=36u l=0.5u ng=4
+  xcm_pb1 (cm_pb1 cm_d1  vdd    vdd) sg13_hv_pmos w=24u l=1.4u ng=3
+  xcm_pbc (vn_hi  pb     cm_pb1 vdd) sg13_hv_pmos w=36u l=0.5u ng=4
+
+  xcm_p3  (cm_n1  cm_d2  vdd    vdd) sg13_hv_pmos w=24u l=1.4u ng=3
+  xcm_nd  (cm_n1  cm_n1  vss    vss) sg13_hv_nmos w=12u l=1.4u ng=2
+  xcm_na1 (cm_na1 cm_n1  vss    vss) sg13_hv_nmos w=12u l=1.4u ng=2
+  xcm_nac (vp_lo  nb_deg cm_na1 vss) sg13_hv_nmos w=20u l=0.5u ng=2
+  xcm_nb1 (cm_nb1 cm_n1  vss    vss) sg13_hv_nmos w=12u l=1.4u ng=2
+  xcm_nbc (vn_lo  nb_deg cm_nb1 vss) sg13_hv_nmos w=20u l=0.5u ng=2
+
+  xal_t   (alt   nb    vss vss) sg13_hv_nmos w=24u l=3u ng=4
+  xal_1   (al_d  vcm_s alt vss) sg13_hv_nmos w=3.0u l=1.0u
+  xal_2   (vdd   vocm  alt vss) sg13_hv_nmos w=16u l=1u ng=2
+  xal_th  (al_d  pb    vdd vdd) sg13_hv_pmos w=14u l=2u
+  xal_pd  (al_d  al_d  vdd vdd) sg13_hv_pmos w=2u  l=0.6u
+  xal_p1  (vp_hi al_d  vdd vdd) sg13_hv_pmos w=48u l=0.5u ng=6
+  xal_p2  (vn_hi al_d  vdd vdd) sg13_hv_pmos w=48u l=0.5u ng=6
+  xal_p3  (vp_lo al_d  vdd vdd) sg13_hv_pmos w=48u l=0.5u ng=6
+  xal_p4  (vn_lo al_d  vdd vdd) sg13_hv_pmos w=48u l=0.5u ng=6
+ends
