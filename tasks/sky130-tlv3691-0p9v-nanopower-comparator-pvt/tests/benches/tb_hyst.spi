@@ -1,0 +1,46 @@
+* Hidden bench 4a: Quasi-DC slow RRIO hysteresis & systematic offset sweeps
+* (5.0 mV/ms triangle ramp: 20 ms up + 20 ms down) with active average IQ metering.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-6 method=gear
+
+VSS vss 0 0
+VDD vdd 0 {{VDD}}
+* Meter each DUT separately at the same ideal supply voltage.
+VDD_LO vdd_lo vdd 0
+VDD_MD vdd_md vdd 0
+VDD_HI vdd_hi vdd 0
+
+VINN_LO inn_lo_s 0 {{VCM_LO}}
+RINN_LO inn_lo_s inn_lo 10k
+VINP_LO inp_lo_s 0 PWL(0 {{LO_M50}} 1m {{LO_M50}} 21m {{LO_P50}} 22m {{LO_P50}} 42m {{LO_M50}})
+RINP_LO inp_lo_s inp_lo 10k
+XDUT_LO vdd_lo vss inp_lo inn_lo out_lo nanopower_comparator
+CL_LO out_lo 0 15p
+
+VINN_MD inn_md_s 0 {{VCM_MD}}
+RINN_MD inn_md_s inn_md 10k
+VINP_MD inp_md_s 0 PWL(0 {{MD_M50}} 1m {{MD_M50}} 21m {{MD_P50}} 22m {{MD_P50}} 42m {{MD_M50}})
+RINP_MD inp_md_s inp_md 10k
+XDUT_MD vdd_md vss inp_md inn_md out_md nanopower_comparator
+CL_MD out_md 0 15p
+
+VINN_HI inn_hi_s 0 {{VCM_HI}}
+RINN_HI inn_hi_s inn_hi 10k
+VINP_HI inp_hi_s 0 PWL(0 {{HI_M50}} 1m {{HI_M50}} 21m {{HI_P50}} 22m {{HI_P50}} 42m {{HI_M50}})
+RINP_HI inp_hi_s inp_hi 10k
+XDUT_HI vdd_hi vss inp_hi inn_hi out_hi nanopower_comparator
+CL_HI out_hi 0 15p
+
+.control
+set noaskquit
+set filetype=binary
+foreach tc -40 27 85
+  option temp=$tc
+  tran 100u 43m 0 150u
+  write out_{$tc}.raw all
+  destroy all
+end
+quit
+.endc
+.end

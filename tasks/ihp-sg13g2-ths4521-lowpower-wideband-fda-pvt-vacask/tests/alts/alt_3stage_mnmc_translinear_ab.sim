@@ -1,0 +1,278 @@
+// 3-Stage Multipath Nested-Miller (MNMC) / Translinear Class-AB Rail-to-Rail FDA (IHP SG13G2)
+// Architecture:
+//   0. Active-low power-down logic (V_IL <= 0.7 V, V_IH >= 2.1 V) with high-Z output clamps.
+//   1. Cascoded PTAT (1:8 HV NMOS beta-multiplier) + Vgs/R CTAT self-biased reference with
+//      current-mirror-sensed dead-state-proof startup.
+//   2. Stage 1: Direct non-folded NRI PMOS diff pair + degenerated NMOS active load with
+//      unconditionally stable 1-pole diode-loaded local CMFB (Vcm1 ~ 0.27 V).
+//   3. Stage 2 + Multipath Feedforward: Bypassed PMOS level shifters drive a cascoded NMOS
+//      differential gain stage while a parallel NRI PMOS feedforward pair injects directly
+//      into Stage-2 sources (~0.40 V) to form a matched 2-stage wideband path.
+//   4. CTAT-tracked dead-zone dual-stage slew enhancer assisting outer & inner Miller caps.
+//   5. Stage 3: Hybrid DC-translinear (I_p * I_n = I_q^2) / AC-isolated master-slave class-AB
+//      rail-to-rail output stage with 2-Vth Miller-buffered translinear rail and anti-negative clamps.
+//   6. Matched Multipath Nested Miller compensation + split fast-diode / slow-PI DC-servo
+//      CMFB steering cascoded Stage-2 PMOS active loads directly.
+
+subckt fda (vdd vss inp inm vocm pd outp outn)
+  // ==== 0. Active-Low Power-Down Logic (pd <= 0.7 V OFF, pd >= 2.1 V ON) ====
+  xpd_p1 (pd_b1 pd    vdd vdd) sg13_hv_pmos w=1.4u l=4u
+  xpd_n1 (pd_b1 pd    vss vss) sg13_hv_nmos w=1.1u l=4u
+  xpd_p2 (pd_i2 pd_b1 vdd vdd) sg13_hv_pmos w=2.4u l=1.5u
+  xpd_n2 (pd_i2 pd_b1 vss vss) sg13_hv_nmos w=1.6u l=1.5u
+  xpd_p3 (pdb   pd_i2 vdd vdd) sg13_hv_pmos w=3.2u l=1.5u
+  xpd_n3 (pdb   pd_i2 vss vss) sg13_hv_nmos w=2.0u l=1.5u
+  xpd_p4 (pd_en pdb   vdd vdd) sg13_hv_pmos w=3.6u l=1.5u
+  xpd_n4 (pd_en pdb   vss vss) sg13_hv_nmos w=2.4u l=1.5u
+
+  // Power-down clamps (high-Z outputs and zero quiescent bleed)
+  xcl_bp   (b_p      pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_pc   (pc_ctat  pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_pb   (pb       pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_pbc  (pbc      pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_cmp  (cm_p     pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_cmsd (cm_sd    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_cmin (cm_in    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_vphi (vp_hi    pd_en vdd vdd) sg13_hv_pmos w=4u l=1.0u
+  xcl_vnhi (vn_hi    pd_en vdd vdd) sg13_hv_pmos w=4u l=1.0u
+  xcl_srp1 (sr_p1    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_srp2 (sr_p2    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+
+  xcl_bp1  (b_p1     pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_vbeg (vbe_g    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_sum  (su_m     pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_nb   (nb       pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_nbc  (nbc2     pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_vrf1 (vref1    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_cm1g (cm1_g    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_n1p  (n1p      pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_n1n  (n1n      pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_sfp  (n1p_sh   pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_sfn  (n1n_sh   pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_q2ep (q2e_p    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_q2en (q2e_n    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_s2dp (s2_dp    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_s2dn (s2_dn    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_srn1 (sr_n1    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_srn2 (sr_n2    pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_abed (ab_ed    pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_abg  (ab_g     pd_en vdd vdd) sg13_hv_pmos w=2u l=1.2u
+  xcl_abrf (ab_ref   pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_abn  (ab_n     pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_absr (v_ab_src pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_absp (ab_sp_p  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_absn (ab_sp_n  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_abdp (ab_dn_p  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_abdn (ab_dn_n  pdb   vss vss) sg13_hv_nmos w=2u l=1.2u
+  xcl_vplo (vp_lo    pdb   vss vss) sg13_hv_nmos w=4u l=1.0u
+  xcl_vnlo (vn_lo    pdb   vss vss) sg13_hv_nmos w=4u l=1.0u
+
+  // ==== 1. Cascoded PTAT + Vgs/R CTAT Self-Biased Reference ====
+  xsw_en   (vdd_en pdb vdd vdd) sg13_hv_pmos w=24u l=0.5u ng=2
+
+  // 1a. Cascoded 1:8 HV NMOS beta-multiplier PTAT core
+  xb_p1    (b_p1  b_p  vdd_en vdd) sg13_hv_pmos w=8u  l=3u ng=2
+  xb_p2    (b_p   b_p  vdd_en vdd) sg13_hv_pmos w=8u  l=3u ng=2
+  xb_nc1   (b_p1  b_p1 q1c    vss) sg13_hv_nmos w=10u l=1.5u
+  xb_nc2   (b_p   b_p1 q2c    vss) sg13_hv_nmos w=10u l=1.5u
+  xq_p1    (q1c   q1c  vss    vss) sg13_hv_nmos w=4u  l=2.5u
+  xq_p2    (q2c   q1c  q2e    vss) sg13_hv_nmos w=32u l=2.5u ng=4
+  xr_ptat  (q2e   vss  vss)        rppd w=1u l=125u
+
+  // 1b. CTAT core (Vgs / rppd) + startup trigger
+  xr_su1   (vdd_en vbe_c vss)      rhigh w=0.5u l=160u
+  xr_su2   (vdd_en vbe_g vss)      rhigh w=0.5u l=160u
+  xb_pc1   (vbe_c b_p  vdd_en vdd) sg13_hv_pmos w=4u l=3u
+  xq_c     (vbe_c vbe_c vss   vss) sg13_hv_nmos w=4u l=2.5u
+  xb_pc2   (vbe_g b_p  vdd_en vdd) sg13_hv_pmos w=4u l=3u
+  xc_n1    (vbe_g vbe_g vbe_c vss) sg13_hv_nmos w=6u l=1.5u
+  xc_sf    (pc_ctat vbe_g vbe_r vss) sg13_hv_nmos w=6u l=1.5u
+  xr_ctat  (vbe_r vss  vss)        rppd w=1u l=460u
+  xc_pm    (pc_ctat pc_ctat vdd_en vdd) sg13_hv_pmos w=8u l=3u ng=2
+
+  // 1c. Current-mirror-sensed dead-state-proof PTAT startup
+  xsu_mp   (su_m b_p     vdd_en vdd) sg13_hv_pmos w=8u  l=3u ng=2
+  xsu_mn   (su_m su_m    vss    vss) sg13_hv_nmos w=4u  l=3u
+  xsu_p    (su   pc_ctat vdd_en vdd) sg13_hv_pmos w=6u  l=2u
+  xsu_n    (su   su_m    vss    vss) sg13_hv_nmos w=16u l=2u
+  xsu_cl   (su   pdb     vss    vss) sg13_hv_nmos w=4u  l=0.6u
+  xsu_k    (b_p  su      vss    vss) sg13_hv_nmos w=3u  l=2u
+
+  // 1d. Master summed reference (~90% PTAT for temperature-flat gm1/gm_ff; Stage 3 uses CTAT)
+  xsum_p1  (nb b_p     vdd vdd) sg13_hv_pmos w=12.8u l=3u ng=2
+  xsum_p2  (nb pc_ctat vdd vdd) sg13_hv_pmos w=1.4u  l=3u ng=2
+  xsum_n   (nb nb      vss vss) sg13_hv_nmos w=8u    l=3u ng=2
+  xsum_n2  (pb nb      vss vss) sg13_hv_nmos w=8u    l=3u ng=2
+  xsum_pm  (pb pb      vdd vdd) sg13_hv_pmos w=10u   l=2u ng=2
+
+  // Cascode biases (pbc, nbc2) & Stage-1 CMFB reference (~0.27 V n1p for 125C NRI)
+  xpbc_p   (pbc    pbc     vdd    vdd) sg13_hv_pmos w=3.5u l=2.0u
+  xpbc_n   (pbc    nb      vss    vss) sg13_hv_nmos w=7.5u l=3.0u ng=2
+  xnbc_p   (nbc2   pb     vdd    vdd) sg13_hv_pmos w=5u   l=2u
+  xnbc_d2  (nbc2   nbc2   nbc2_m vss) sg13_hv_nmos w=4.5u l=1.0u
+  xnbc_d1  (nbc2_m nbc2_m vss    vss) sg13_hv_nmos w=4.5u l=1.0u
+  xvrf_p   (vref1  pb     vdd    vdd) sg13_hv_pmos w=5u   l=2u
+  xvrf_r   (vref1  vss    vss)        rppd w=1u l=125u
+
+  // ==== 2. Stage 1: Direct NRI PMOS Diff Pair + Degenerated NMOS Load + Damped Local CMFB ====
+  xt1_m    (t1_mid pb  vdd vdd) sg13_hv_pmos w=92u l=2u   ng=8 m=2
+  xt1_c    (tail1  pbc t1_mid vdd) sg13_hv_pmos w=92u l=0.5u ng=8 m=2
+  xm1_p    (n1n    inp tail1 tail1) sg13_hv_pmos w=68u l=0.55u ng=8 m=8
+  xm1_n    (n1p    inm tail1 tail1) sg13_hv_pmos w=68u l=0.55u ng=8 m=8
+
+  xm1_lp   (n1p    cm1_g n1p_s vss) sg13_hv_nmos w=60u l=1.6u ng=6 m=2
+  xm1_ln   (n1n    cm1_g n1n_s vss) sg13_hv_nmos w=60u l=1.6u ng=6 m=2
+  xr1_lp   (n1p_s  vss   vss)       rppd w=2u l=3.2u
+  xr1_ln   (n1n_s  vss   vss)       rppd w=2u l=3.2u
+
+  // Local damped Stage-1 CMFB (dual-tail bridged degeneration -> PM > 65 deg, holds n1 ~ 0.27 V)
+  xcm1_t1  (c1t1  pb    vdd  vdd)  sg13_hv_pmos w=8u   l=2u ng=2
+  xcm1_t2  (c1t2  pb    vdd  vdd)  sg13_hv_pmos w=8u   l=2u ng=2
+  xcm1_rd  (c1t1  c1t2  vss)       rhigh        w=0.5u l=22u
+  xcm1_p1  (vss   n1p   c1t1 c1t1) sg13_hv_pmos w=12u  l=0.6u
+  xcm1_p2  (vss   n1n   c1t1 c1t1) sg13_hv_pmos w=12u  l=0.6u
+  xcm1_pr  (cm1_g vref1 c1t2 c1t2) sg13_hv_pmos w=24u  l=0.6u ng=2
+  xcm1_nd  (cm1_g cm1_g vss  vss)  sg13_hv_nmos w=3.6u l=0.8u
+
+  // ==== 3. Stage 2 + Multipath NRI Feedforward into Stage-2 Sources ====
+  // Bypassed PMOS level shifters (n1 ~ 0.27 V -> n1_sh ~ 1.15 V -> q2e ~ 0.40 V) + anti-neg clamps
+  xsf_pb   (n1p_sh   pb  vdd    vdd)    sg13_hv_pmos w=10u  l=2u
+  xsf_p    (vss      n1p n1p_sh n1p_sh) sg13_hv_pmos w=6.1u l=0.55u
+  csf_p    (n1p      n1p_sh)            cap_cmim     w=24u  l=24u
+  xsf_clp  (v_ab_src nb  n1p_sh vss)    sg13_hv_nmos w=24u  l=0.45u ng=2
+  xsf_nb   (n1n_sh   pb  vdd    vdd)    sg13_hv_pmos w=10u  l=2u
+  xsf_n    (vss      n1n n1n_sh n1n_sh) sg13_hv_pmos w=6.1u l=0.55u
+  csf_n    (n1n      n1n_sh)            cap_cmim     w=24u  l=24u
+  xsf_cln  (v_ab_src nb  n1n_sh vss)    sg13_hv_nmos w=24u  l=0.45u ng=2
+
+  // Parallel NRI PMOS feedforward pair injecting directly into Stage-2 sources q2e_p/q2e_n
+  // (Balanced Vsg sizing preserves high gm_ff and full NRI saturation in ff corner)
+  xff_t0   (fft_m   pb  vdd   vdd)       sg13_hv_pmos w=90u l=2u    ng=6 m=2
+  xff_tc   (tail_ff pbc fft_m vdd)       sg13_hv_pmos w=90u l=0.5u  ng=6 m=2
+  xff_p    (q2e_p   inp tail_ff tail_ff) sg13_hv_pmos w=56u l=0.55u ng=8 m=6
+  xff_n    (q2e_n   inm tail_ff tail_ff) sg13_hv_pmos w=56u l=0.55u ng=8 m=6
+
+  // Fully cascoded HV NMOS Stage 2 + cascoded PMOS active loads (high AOL & low cm_p cap)
+  xt2_p    (q2e_p  nb     vss   vss) sg13_hv_nmos w=64u  l=1.8u  ng=8
+  xt2_n    (q2e_n  nb     vss   vss) sg13_hv_nmos w=64u  l=1.8u  ng=8
+  xre2     (q2e_p  q2e_n  vss)       rppd w=1u l=20u
+  xq2_p    (s2_dp  n1p_sh q2e_p vss) sg13_hv_nmos w=80u  l=0.45u ng=8
+  xq2_n    (s2_dn  n1n_sh q2e_n vss) sg13_hv_nmos w=80u  l=0.45u ng=8
+  xm2_cp   (vp_hi  nbc2   s2_dp vss) sg13_hv_nmos w=28u  l=0.45u ng=4
+  xm2_cn   (vn_hi  nbc2   s2_dn vss) sg13_hv_nmos w=28u  l=0.45u ng=4
+  xm2_lp   (s2_pp  cm_p   vdd   vdd) sg13_hv_pmos w=32u  l=0.8u  ng=4
+  xm2_lcp  (vp_hi  pbc    s2_pp vdd) sg13_hv_pmos w=36u  l=0.45u ng=4
+  xr_s2pp  (s2_pp  vdd    vss)       rhigh        w=0.5u l=100u
+  xm2_ln   (s2_pn  cm_p   vdd   vdd) sg13_hv_pmos w=32u  l=0.8u  ng=4
+  xm2_lcn  (vn_hi  pbc    s2_pn vdd) sg13_hv_pmos w=36u  l=0.45u ng=4
+  xr_s2pn  (s2_pn  vdd    vss)       rhigh        w=0.5u l=100u
+
+  // ==== 3B. Dead-Zone Dual-Stage Slew Enhancer (CTAT-Tracked for Full -40 C..125 C Slew Rate) ====
+  xsr_t1   (srt1  pc_ctat vdd  vdd)  sg13_hv_pmos w=17.5u l=3u ng=2
+  xsr_1a   (sr_n1 inm     srt1 srt1) sg13_hv_pmos w=2.6u l=0.6u
+  xsr_1b   (vss   inp     srt1 srt1) sg13_hv_pmos w=19u  l=0.6u ng=2
+  xsr_th1  (sr_n1 nb      vss  vss)  sg13_hv_nmos w=3.8u l=3u
+  xsr_nd1  (sr_n1 sr_n1   vss  vss)  sg13_hv_nmos w=2.0u l=0.6u
+  xsr_sn1a (n1n   sr_n1   vss  vss)  sg13_hv_nmos w=32u  l=0.45u ng=3
+  xsr_sn1b (vp_hi sr_n1   vss  vss)  sg13_hv_nmos w=15u  l=0.5u  ng=2
+  xsr_nm1  (sr_p1 sr_n1   vss  vss)  sg13_hv_nmos w=12u  l=0.45u ng=2
+  xsr_pd1  (sr_p1 sr_p1   vdd  vdd)  sg13_hv_pmos w=3.6u l=0.6u
+  xsr_pr1  (vdd   sr_p1   vss)       rppd         w=1u   l=60u
+  xsr_sp1a (n1p   sr_p1   vdd  vdd)  sg13_hv_pmos w=48u  l=0.45u ng=4
+  xsr_sp1b (vn_hi sr_p1   vdd  vdd)  sg13_hv_pmos w=38u  l=0.5u  ng=4
+
+  xsr_t2   (srt2  pc_ctat vdd  vdd)  sg13_hv_pmos w=17.5u l=3u ng=2
+  xsr_2a   (sr_n2 inp     srt2 srt2) sg13_hv_pmos w=2.6u l=0.6u
+  xsr_2b   (vss   inm     srt2 srt2) sg13_hv_pmos w=19u  l=0.6u ng=2
+  xsr_th2  (sr_n2 nb      vss  vss)  sg13_hv_nmos w=3.8u l=3u
+  xsr_nd2  (sr_n2 sr_n2 vss  vss)  sg13_hv_nmos w=2.0u l=0.6u
+  xsr_sn2a (n1p   sr_n2 vss  vss)  sg13_hv_nmos w=32u  l=0.45u ng=3
+  xsr_sn2b (vn_hi sr_n2 vss  vss)  sg13_hv_nmos w=15u  l=0.5u  ng=2
+  xsr_nm2  (sr_p2 sr_n2 vss  vss)  sg13_hv_nmos w=12u  l=0.45u ng=2
+  xsr_pd2  (sr_p2 sr_p2 vdd  vdd)  sg13_hv_pmos w=3.6u l=0.6u
+  xsr_pr2  (vdd   sr_p2 vss)       rppd         w=1u   l=60u
+  xsr_sp2a (n1n   sr_p2 vdd  vdd)  sg13_hv_pmos w=48u  l=0.45u ng=4
+  xsr_sp2b (vp_hi sr_p2 vdd  vdd)  sg13_hv_pmos w=38u  l=0.5u  ng=4
+
+  // ==== 4. Stage 3: Hybrid DC-Translinear / AC-Isolated Master-Slave Class-AB RRO Output ====
+  // CTAT-biased 2-Vth reference (high gm3 @ -40 C, bounded IQ @ 125 C) + Miller PMOS-pass buffer
+  xab_rb   (ab_ref   pc_ctat  vdd      vdd) sg13_hv_pmos w=11.4u l=3u   ng=2
+  xab_dp   (ab_n     ab_n     ab_ref   vdd) sg13_hv_pmos w=64u   l=0.4u ng=6
+  xab_dn   (ab_n     ab_n     vss      vss) sg13_hv_nmos w=5.0u  l=0.45u
+  xab_r0   (ab_n     vss      vss)          rhigh        w=0.5u  l=80u
+
+  xab_et   (ab_et    nb       vss      vss) sg13_hv_nmos w=8.0u  l=3u
+  xab_e1   (ab_ed    v_ab_src ab_et    vss) sg13_hv_nmos w=12u   l=1.0u ng=2
+  xab_e2   (ab_g     ab_ref   ab_et    vss) sg13_hv_nmos w=12u   l=1.0u ng=2
+  xab_ep1  (ab_ed    ab_ed    vdd      vdd) sg13_hv_pmos w=12u   l=1.5u ng=2
+  xab_ep2  (ab_g     ab_ed    vdd      vdd) sg13_hv_pmos w=12u   l=1.5u ng=2
+  xab_rg   (ab_g     vdd      vss)          rhigh        w=0.5u  l=150u
+  xab_pass (v_ab_src ab_g     vdd      vdd) sg13_hv_pmos w=140u  l=0.45u ng=12
+  xab_r1   (v_ab_src vss      vss)          rhigh        w=0.5u  l=150u
+  cab_m    (v_ab_src ab_g)                  cap_cmim     w=16u   l=16u
+
+  // outp side: vp_hi master -> DC translinear diode ab_dn_p -> R_iso -> vp_lo + AC cap cab_ffp
+  xab_spp  (ab_sp_p vp_hi    vdd      vdd) sg13_hv_pmos w=8.4u l=0.45u ng=2
+  xab_dap  (ab_sp_p ab_sp_p  vss      vss) sg13_hv_nmos w=5.0u l=0.45u
+  xab_rp   (ab_sp_p vss      vss)          rhigh        w=0.5u l=80u
+  xab_tlp  (ab_dn_p ab_sp_p  v_ab_src vdd) sg13_hv_pmos w=64u  l=0.4u  ng=6
+  xab_dnp  (ab_dn_p ab_dn_p  vss      vss) sg13_hv_nmos w=5.0u l=0.45u
+  xab_risp (ab_dn_p vp_lo    vss)          rppd         w=1u   l=175u
+  xab_clnp (v_ab_src nb      vp_lo    vss) sg13_hv_nmos w=48u  l=0.45u ng=4
+  cab_ffp  (vp_hi   vp_lo)                 cap_cmim     w=32u  l=32u
+
+  // outn side: vn_hi master -> DC translinear diode ab_dn_n -> R_iso -> vn_lo + AC cap cab_ffn
+  xab_spn  (ab_sp_n vn_hi    vdd      vdd) sg13_hv_pmos w=8.4u l=0.45u ng=2
+  xab_dan  (ab_sp_n ab_sp_n  vss      vss) sg13_hv_nmos w=5.0u l=0.45u
+  xab_rn   (ab_sp_n vss      vss)          rhigh        w=0.5u l=80u
+  xab_tln  (ab_dn_n ab_sp_n  v_ab_src vdd) sg13_hv_pmos w=64u  l=0.4u  ng=6
+  xab_dnn  (ab_dn_n ab_dn_n  vss      vss) sg13_hv_nmos w=5.0u l=0.45u
+  xab_risn (ab_dn_n vn_lo    vss)          rppd         w=1u   l=175u
+  xab_clnn (v_ab_src nb      vn_lo    vss) sg13_hv_nmos w=48u  l=0.45u ng=4
+  cab_ffn  (vn_hi   vn_lo)                 cap_cmim     w=32u  l=32u
+
+  // Rail-to-rail push-pull HV CMOS output transistors (low-C_vphi high-f_nd sizing)
+  xout_pp  (outp vp_hi vdd vdd) sg13_hv_pmos w=84u l=0.45u ng=8 m=2
+  xout_pn  (outp vp_lo vss vss) sg13_hv_nmos w=45u l=0.45u ng=5 m=2
+  xout_np  (outn vn_hi vdd vdd) sg13_hv_pmos w=84u l=0.45u ng=8 m=2
+  xout_nn  (outn vn_lo vss vss) sg13_hv_nmos w=45u l=0.45u ng=5 m=2
+
+  // ==== 5. Matched Multipath Nested Miller Compensation ====
+  // Outer loop (Stage 1..3): outp <-> n1n, outn <-> n1p
+  xrz1_p   (outp  cz1_p vss) rppd     w=2u    l=11.2u
+  cc1_p    (cz1_p n1n)       cap_cmim w=28.5u l=28.5u
+  xrz1_n   (outn  cz1_n vss) rppd     w=2u    l=11.2u
+  cc1_n    (cz1_n n1p)       cap_cmim w=28.5u l=28.5u
+
+  // Inner loop (Fast 2-Stage Feedforward + CMFB): outp <-> vp_hi, outn <-> vn_hi
+  xrz2_p   (outp  cz2_p vss) rppd     w=2u    l=10.2u
+  cc2_p    (cz2_p vp_hi)     cap_cmim w=27.3u l=27.3u
+  xrz2_n   (outn  cz2_n vss) rppd     w=2u    l=10.2u
+  cc2_n    (cz2_n vn_hi)     cap_cmim w=27.3u l=27.3u
+
+  // ==== 6. Split Fast-Diode + Parallel PMOS-Injected PI DC-Servo Output CMFB ====
+  xcm_rp   (outp  vcm_s vss) rppd     w=1u  l=120u
+  xcm_rn   (outn  vcm_s vss) rppd     w=1u  l=120u
+  ccm_p    (outp  vcm_s)     cap_cmim w=15u l=15u
+  ccm_n    (outn  vcm_s)     cap_cmim w=15u l=15u
+
+  // 6a. Fast proportional path: dual-tail bridged diff pair -> 1-pole diode cm_p (zero DC drop)
+  xcm_t1   (cm_s1 nb    vss   vss) sg13_hv_nmos w=14u  l=3u   ng=2
+  xcm_t2   (cm_s2 nb    vss   vss) sg13_hv_nmos w=14u  l=3u   ng=2
+  xcm_rd   (cm_s1 cm_s2 vss)       rppd         w=1u   l=66u
+  xcm_m1   (cm_p  vcm_s cm_s1 vss) sg13_hv_nmos w=48u  l=0.5u ng=4
+  xcm_m2   (vdd   vocm  cm_s2 vss) sg13_hv_nmos w=48u  l=0.5u ng=4
+  xcm_pd   (cm_p  cm_p  vdd   vdd) sg13_hv_pmos w=9.0u l=0.8u ng=2
+
+  // 6b. Parallel low-frequency PI DC-servo (~2.0 MHz zero, fast wake-up, full VOCM & PSRR margin)
+  xcm_st1  (cm_s3 nb    vss   vss) sg13_hv_nmos w=7.0u l=3u
+  xcm_st2  (cm_s4 nb    vss   vss) sg13_hv_nmos w=7.0u l=3u
+  xcm_srd  (cm_s3 cm_s4 vss)       rhigh        w=0.5u l=56u
+  xcm_sm1  (cm_sd vcm_s cm_s3 vss) sg13_hv_nmos w=36u  l=0.5u ng=4
+  xcm_sm2  (cm_in vocm  cm_s4 vss) sg13_hv_nmos w=36u  l=0.5u ng=4
+  xcm_sp1  (cm_sd cm_sd vdd   vdd) sg13_hv_pmos w=10u  l=1.5u ng=2
+  xcm_sp2  (cm_in cm_sd vdd   vdd) sg13_hv_pmos w=10u  l=1.5u ng=2
+  ccm_in   (cm_in vdd)             cap_cmim     w=22u  l=22u
+  xcm_inj  (cm_p  cm_in cm_is vdd) sg13_hv_pmos w=20u  l=1.5u ng=2
+  xcm_ir   (cm_is vdd   vss)       rppd         w=1u   l=55u
+ends

@@ -1,0 +1,114 @@
+ths4521 hidden open-loop, NRI, 100kHz noise, and power-down DC/AC PVT bench
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+model vcvs vcvs
+
+vdd (vdd 0) vsource dc=vsup mag=0
+vcm_in (cmin 0) vsource dc=k_cm*(vsup/2) mag=0
+vvocm (vocm_s 0) vsource dc=vsup/2 mag=0
+rvocm (vocm_s vocm) sg13g2_default_mod_r r=1k
+vpd (pd_s 0) vsource dc=k_pd*vsup+vpd_abs mag=0
+rpd (pd_s pd) sg13g2_default_mod_r r=1k
+
+vlevp (outn outn_s) vsource dc=(1-k_cm)*(vsup/2)
+vlevn (outp outp_s) vsource dc=(1-k_cm)*(vsup/2)
+rfbp (outn_s fbp) sg13g2_default_mod_r r=500k
+rfbn (outp_s fbn) sg13g2_default_mod_r r=500k
+rbp  (cmin   fbp) sg13g2_default_mod_r r=500k
+rbn  (cmin   fbn) sg13g2_default_mod_r r=500k
+
+vdm (dm 0) vsource dc=0 mag=1
+edp (inps 0 dm 0) vcvs gain=0.5
+edn (inms 0 dm 0) vcvs gain=-0.5
+cacp (inps fbp) sg13g2_default_mod_c c=1
+cacn (inms fbn) sg13g2_default_mod_c c=1
+rsrcp (fbp inp_m) sg13g2_default_mod_r r=25
+rsrcn (fbn inm_m) sg13g2_default_mod_r r=25
+vmp (inp_m inp) vsource dc=0
+vmn (inm_m inm) vsource dc=0
+
+xdut (vdd 0 inp inm vocm pd outp outn) fda
+rl (outp outn) sg13g2_default_mod_r r=1k
+clp (outp 0) sg13g2_default_mod_c c=2p
+cln (outn 0) sg13g2_default_mod_c c=2p
+evod (vod 0 outp outn) vcvs gain=1
+
+control
+  options temp=__TEMP__ abstol=1e-9 op_itl=300 op_itlcont=250
+  var vsup=3.3
+  var k_cm=1
+  var k_pd=1
+  var vpd_abs=0
+
+  // 1. Mid-CM active (k_cm=1, pd=vsup)
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[1]
+  sweep vpd_abs variable="vpd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_mid op
+
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[1]
+  sweep vpd_abs variable="vpd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_mid ac from=10 to=2G mode="dec" points=18
+
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[1]
+  sweep vpd_abs variable="vpd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis nz_mid noise out="vod" in="vdm" from=100k to=100k mode="lin" points=1
+
+  // 2. Active enable threshold at pd = 2.1 V (V_IH), mid-CM
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[0]
+  sweep vpd_abs variable="vpd_abs" values=[2.1]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_en21 op
+
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[0]
+  sweep vpd_abs variable="vpd_abs" values=[2.1]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_en21 ac from=10 to=10 mode="lin" points=1
+
+  // 3. Negative-Rail Input (NRI, k_cm=0, pd=vsup)
+  sweep k_cm variable="k_cm" values=[0]
+  sweep k_pd variable="k_pd" values=[1]
+  sweep vpd_abs variable="vpd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_nri op
+
+  sweep k_cm variable="k_cm" values=[0]
+  sweep k_pd variable="k_pd" values=[1]
+  sweep vpd_abs variable="vpd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_nri ac from=10 to=2G mode="dec" points=18
+
+  // 4. Shutdown at pd = 0 V and pd = 0.7 V (V_IL), mid-CM
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[0]
+  sweep vpd_abs variable="vpd_abs" values=[0]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_sd0 op
+
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[0]
+  sweep vpd_abs variable="vpd_abs" values=[0.7]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis op_sd07 op
+
+  sweep k_cm variable="k_cm" values=[1]
+  sweep k_pd variable="k_pd" values=[0]
+  sweep vpd_abs variable="vpd_abs" values=[0.7]
+  sweep vsup variable="vsup" values=[__SUPPLIES__]
+    analysis ac_sd07 ac from=100k to=100k mode="lin" points=1
+endc

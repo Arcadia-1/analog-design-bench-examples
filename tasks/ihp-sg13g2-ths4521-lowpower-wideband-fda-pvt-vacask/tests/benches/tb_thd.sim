@@ -1,0 +1,37 @@
+ths4521 hidden 250 kHz SE-to-diff G=1 2.0 Vppd harmonic distortion bench
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=__MOS__
+include "cornerMOSlv.lib" section=__MOS__
+include "cornerHBT.lib" section=__HBT__
+include "cornerRES.lib" section=__RES__
+include "cornerCAP.lib" section=__CAP__
+include "circuit.sim"
+
+model vsource vsource
+
+vdd (vdd 0) vsource dc=__VDD__
+vvocm (vocm_s 0) vsource dc=__VMID__
+rvocm (vocm_s vocm) sg13g2_default_mod_r r=1k
+vpd (pd_s 0) vsource dc=__VDD__
+rpd (pd_s pd) sg13g2_default_mod_r r=1k
+
+vcm_s (cmin 0) vsource dc=__VMID__
+vsin (sin_s cmin) vsource type="sine" sinedc=0 ampl=1.05 freq=__FREQ__
+rsin (sin_s rgp_in) sg13g2_default_mod_r r=50
+rgp (rgp_in inp_s) sg13g2_default_mod_r r=1k
+rgn (cmin   inm_s) sg13g2_default_mod_r r=1.05k
+rfp (outn   inp_s) sg13g2_default_mod_r r=1k
+rfn (outp   inm_s) sg13g2_default_mod_r r=1k
+vmp (inp_s  inp)   vsource dc=0
+vmn (inm_s  inm)   vsource dc=0
+
+xdut (vdd 0 inp inm vocm pd outp outn) fda
+rl (outp outn) sg13g2_default_mod_r r=1k
+clp (outp 0) sg13g2_default_mod_c c=2p
+cln (outn 0) sg13g2_default_mod_c c=2p
+
+control
+  options temp=__TEMP__ tran_method="trap" abstol=1e-9 op_itl=300 op_itlcont=250
+  analysis tr_thd tran stop=__STOP__ step=__STEP__ maxstep=__STEP__ icmode="op"
+endc

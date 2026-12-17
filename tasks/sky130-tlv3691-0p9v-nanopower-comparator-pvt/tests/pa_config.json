@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "slot": 47,
+  "id": "sky130-tlv3691-0p9v-nanopower-comparator-pvt",
+  "area_max_um2": 10000.0,
+  "area_hard_abort_mult": 10.0,
+  "power_weight": 0.5,
+  "area_weight": 0.5,
+  "power": {
+    "key": "iq_pvt_na",
+    "mode": "lower_ratio",
+    "limit": 150.0,
+    "unit": "nA",
+    "extract": {
+      "source": "ctrf_regex",
+      "test_regex": "^iq_(?:dc|tran|ramp|dwell|hold)_pvt$",
+      "pattern": "max_IQ=([0-9.]+)\\s*nA",
+      "agg": "max"
+    }
+  },
+  "power_checks": [
+    "iq_dc_pvt",
+    "iq_tran_pvt",
+    "iq_ramp_pvt",
+    "iq_dwell_pvt",
+    "iq_hold_pvt",
+    "iq_27c",
+    "static_power_budget",
+    "toggle_4khz_active_iq"
+  ],
+  "area_checks": []
+}

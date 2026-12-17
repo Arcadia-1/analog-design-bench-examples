@@ -1,0 +1,58 @@
+* Alternative: mixed-Vth self-biased current source, complementary RRIO input,
+* cross-coupled hysteresis and a non-inverting D2S with a two-inverter driver.
+* The standard-Vth diode and tail use the same gate bias. The other branch
+* develops the standard/LVT threshold difference across the 12 Mohm resistor.
+* The mirror and output buffer follow the reference signal-chain polarity.
+
+.subckt nanopower_comparator vdd vss vinp vinn vout
+
+* ---- 1. Mixed-Vth (Delta-Vth) Subthreshold Self-Biased Current Reference ----
+Xmpb1 vbp vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=6 nf=1
+Xmpb2 vbn vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=6 nf=1
+Xmnb1 vbn vbn vss vss sky130_fd_pr__nfet_01v8 w=2 l=4 nf=1
+Xmnb2 vbp vbn n_res vss sky130_fd_pr__nfet_01v8_lvt w=2 l=4 nf=1
+XRbias1 n_res n_rmid vss sky130_fd_pr__res_xhigh_po w=0.35 l=790.0
+XRbias2 n_rmid vss vss sky130_fd_pr__res_xhigh_po w=0.35 l=790.0
+
+* Self-extinguishing DC + uic cold-start startup
+Xmsu_p n_su vdd vdd vdd sky130_fd_pr__pfet_01v8_lvt w=0.5 l=4 nf=1
+Xmsu_n n_su vbn vss vss sky130_fd_pr__nfet_01v8 w=4 l=1 nf=1
+Xmsu_kick vbp n_su vss vss sky130_fd_pr__nfet_01v8 w=1 l=2 nf=1
+XCsu_kick n_su vdd sky130_fd_pr__cap_mim_m3_1 w=12.0589 l=12.0589
+
+* ---- 2. Complementary RRIO Input Stage ----
+Xmp_tail tail_p vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=3.2 l=6 nf=1
+Xmn_tail tail_n vbn vss vss sky130_fd_pr__nfet_01v8 w=2.8 l=4 nf=1
+
+Xmp_in1 sum_n vinp tail_p tail_p sky130_fd_pr__pfet_01v8 w=72 l=0.35 nf=8
+Xmp_in2 sum_p vinn tail_p tail_p sky130_fd_pr__pfet_01v8 w=72 l=0.35 nf=8
+
+Xmn_in1 dn1 vinp tail_n vss sky130_fd_pr__nfet_01v8 w=6.8 l=0.7 nf=2
+Xmn_in2 dn2 vinn tail_n vss sky130_fd_pr__nfet_01v8 w=6.8 l=0.7 nf=2
+Xmp_m1a dn1 dn1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m1b sum_p dn1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m2a dn2 dn2 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m2b sum_n dn2 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+
+* ---- 3. Cross-Coupled Static Hysteresis Load (beta = 16.1/13.2 = 1.220, 4-finger matched nlowvt_model.20) ----
+Xmhd1 sum_p sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=7.4 l=1.2 nf=2
+Xmhd2 sum_n sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=7.4 l=1.2 nf=2
+Xmhx1 sum_p sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=8.95 l=1.2 nf=2
+Xmhx2 sum_n sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=8.95 l=1.2 nf=2
+
+* ---- 4. Balanced Differential-to-Single-Ended Mirror Stage ----
+Xmn_d2sa p_d2s sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=3.5 l=1.2 nf=1
+Xmp_d2sa p_d2s p_d2s vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=4 nf=1
+Xmp_d2sb d2s_out p_d2s vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=4 nf=1
+Xmn_d2sb d2s_out sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=4.2 l=1.2 nf=1
+
+* ---- 5. Low-Leakage Tapered Push-Pull Output Buffer ----
+* Scale PMOS W and L together to reduce the D2S gate load at constant drawn W/L.
+Xmp_i1 n_inv1 d2s_out vdd vdd sky130_fd_pr__pfet_01v8_lvt w=4.5 l=4.05 nf=1
+Xmn_i1 n_inv1 d2s_out vss vss sky130_fd_pr__nfet_01v8 w=2.5 l=0.8 nf=1
+
+Xmp_out vout n_inv1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=120 l=5.5 nf=12
+Xmp_out_hi vout n_inv1 vdd vdd sky130_fd_pr__pfet_01v8 w=40 l=0.5 nf=4
+Xmn_out vout n_inv1 vss vss sky130_fd_pr__nfet_01v8 w=16 l=0.5 nf=4
+
+.ends nanopower_comparator

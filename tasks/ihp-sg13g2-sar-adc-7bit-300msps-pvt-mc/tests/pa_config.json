@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "slot": 28,
+  "id": "ihp-sg13g2-sar-adc-7bit-300msps-pvt-mc",
+  "area_max_um2": 3000.0,
+  "area_hard_abort_mult": 10.0,
+  "power_weight": 0.5,
+  "area_weight": 0.5,
+  "power": {
+    "key": "power_uw",
+    "mode": "lower_ratio",
+    "limit": 2100.0,
+    "unit": "uW",
+    "extract": {
+      "source": "ctrf_regex",
+      "test_regex": "^power_",
+      "pattern": "power=([0-9.]+)\\s*uW",
+      "agg": "max"
+    }
+  },
+  "power_checks": [
+    "power_tt_nyquist",
+    "power_ss_nyquist",
+    "power_ff_nyquist",
+    "power_tt_low"
+  ],
+  "area_checks": []
+}

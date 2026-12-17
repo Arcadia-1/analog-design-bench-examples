@@ -1,0 +1,42 @@
+* Mutant 06: Undersized minimum-area input & hysteresis load devices -> fails Monte Carlo mismatch offset.
+.subckt nanopower_comparator vdd vss vinp vinn vout
+
+Xmpb1 vbp vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=6 nf=1
+Xmpb2 vbn vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=6 nf=1
+Xmnb1 vbn vbn vss vss sky130_fd_pr__nfet_01v8_lvt w=2 l=4 nf=1
+Xmnb2 vbp vbn n_res vss sky130_fd_pr__nfet_01v8_lvt w=8 l=4 nf=4
+XRbias n_res vss vss sky130_fd_pr__res_xhigh_po w=0.35 l=786.37
+
+Xmsu_p n_su vdd vdd vdd sky130_fd_pr__pfet_01v8_lvt w=0.5 l=4 nf=1
+Xmsu_n n_su vbn vss vss sky130_fd_pr__nfet_01v8_lvt w=4 l=1 nf=1
+Xmsu_kick vbp n_su vss vss sky130_fd_pr__nfet_01v8 w=1 l=2 nf=1
+XCsu_kick n_su vdd sky130_fd_pr__cap_mim_m3_1 w=12.0589 l=12.0589
+
+Xmp_tail tail_p vbp vdd vdd sky130_fd_pr__pfet_01v8_lvt w=3.2 l=6 nf=1
+Xmn_tail tail_n vbn vss vss sky130_fd_pr__nfet_01v8_lvt w=3.2 l=4 nf=1
+* Tiny gate-area input pairs & load (high Pelgrom Avt/sqrt(W*L) mismatch -> blows MC VOS!)
+Xmp_in1 sum_n vinp tail_p tail_p sky130_fd_pr__pfet_01v8 w=4 l=0.15 nf=1
+Xmp_in2 sum_p vinn tail_p tail_p sky130_fd_pr__pfet_01v8 w=4 l=0.15 nf=1
+Xmn_in1 dn1 vinp tail_n vss sky130_fd_pr__nfet_01v8 w=1.5 l=0.15 nf=1
+Xmn_in2 dn2 vinn tail_n vss sky130_fd_pr__nfet_01v8 w=1.5 l=0.15 nf=1
+Xmp_m1a dn1 dn1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m1b sum_p dn1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m2a dn2 dn2 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+Xmp_m2b sum_n dn2 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=12 l=4.5 nf=3
+
+Xmhd1 sum_p sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=0.84 l=0.15 nf=1
+Xmhd2 sum_n sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=0.84 l=0.15 nf=1
+Xmhx1 sum_p sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=1.05 l=0.15 nf=1
+Xmhx2 sum_n sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=1.05 l=0.15 nf=1
+
+Xmn_d2sa p_d2s sum_p vss vss sky130_fd_pr__nfet_01v8_lvt w=3.5 l=1.2 nf=1
+Xmp_d2sa p_d2s p_d2s vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=4 nf=1
+Xmp_d2sb d2s_out p_d2s vdd vdd sky130_fd_pr__pfet_01v8_lvt w=2 l=4 nf=1
+Xmn_d2sb d2s_out sum_n vss vss sky130_fd_pr__nfet_01v8_lvt w=4.2 l=1.2 nf=1
+
+Xmp_i1 n_inv1 d2s_out vdd vdd sky130_fd_pr__pfet_01v8_lvt w=5 l=4.5 nf=1
+Xmn_i1 n_inv1 d2s_out vss vss sky130_fd_pr__nfet_01v8 w=2.5 l=0.8 nf=1
+Xmp_out vout n_inv1 vdd vdd sky130_fd_pr__pfet_01v8_lvt w=120 l=5.5 nf=12
+Xmp_out_hi vout n_inv1 vdd vdd sky130_fd_pr__pfet_01v8 w=40 l=0.5 nf=4
+Xmn_out vout n_inv1 vss vss sky130_fd_pr__nfet_01v8 w=16 l=0.5 nf=4
+.ends nanopower_comparator

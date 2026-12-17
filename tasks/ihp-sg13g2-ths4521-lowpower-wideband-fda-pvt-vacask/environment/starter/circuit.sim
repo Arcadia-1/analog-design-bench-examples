@@ -1,0 +1,7 @@
+// Starter interface shell for ihp-sg13g2-ths4521-lowpower-wideband-fda-pvt-vacask.
+// Implement your complete pure-PDK transistor-level circuit inside subckt fda.
+// Pin order is fixed; see /app/spec/README.md for full specifications and signoff rules.
+
+subckt fda (vdd vss inp inm vocm pd outp outn)
+  // TODO: Implement your transistor-level circuit here.
+ends fda

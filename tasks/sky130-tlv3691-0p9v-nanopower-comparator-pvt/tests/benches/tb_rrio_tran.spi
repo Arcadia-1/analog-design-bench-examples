@@ -1,0 +1,67 @@
+* Hidden bench 2: Cold-start (uic, 0 -> VDD ramp) RRIO transient delay, edges,
+* skew, overdrive dispersion (30 mV vs 100 mV), kickback, and dynamic input power.
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-6
+
+VSS vss 0 0
+VDD vdd 0 PWL(0 0 10u {{VDD}})
+* Meter each DUT separately at the same ideal supply voltage.
+VDD_LO vdd_lo vdd 0
+VDD_MD vdd_md vdd 0
+VDD_HI vdd_hi vdd 0
+VDD_CS vdd_cs vdd 0
+VDD_DP vdd_dp vdd 0
+
+* ---- Channel LO: Vcm = 0.05 * VDD, +/-50 mV overdrive ----
+VINN_LO inn_lo_s 0 {{VCM_LO}}
+RINN_LO inn_lo_s inn_lo 10k
+VINP_LO inp_lo_s 0 PWL(0 {{LO_M50}} 299.9u {{LO_M50}} 300.1u {{LO_P50}} 599.9u {{LO_P50}} 600.1u {{LO_M50}})
+RINP_LO inp_lo_s inp_lo 10k
+XDUT_LO vdd_lo vss inp_lo inn_lo out_lo nanopower_comparator
+CL_LO out_lo 0 15p
+
+* ---- Channel MD: Vcm = 0.50 * VDD, +/-50 mV overdrive ----
+VINN_MD inn_md_s 0 {{VCM_MD}}
+RINN_MD inn_md_s inn_md 10k
+VINP_MD inp_md_s 0 PWL(0 {{MD_M50}} 299.9u {{MD_M50}} 300.1u {{MD_P50}} 599.9u {{MD_P50}} 600.1u {{MD_M50}})
+RINP_MD inp_md_s inp_md 10k
+XDUT_MD vdd_md vss inp_md inn_md out_md nanopower_comparator
+CL_MD out_md 0 15p
+
+* ---- Channel HI: Vcm = 0.95 * VDD, +/-50 mV overdrive (stepped on VINN for symmetric C_in/kickback) ----
+VINP_HI inp_hi_s 0 {{VCM_HI}}
+RINP_HI inp_hi_s inp_hi 10k
+VINN_HI inn_hi_s 0 PWL(0 {{HI_P50}} 299.9u {{HI_P50}} 300.1u {{HI_M50}} 599.9u {{HI_M50}} 600.1u {{HI_P50}})
+RINN_HI inn_hi_s inn_hi 10k
+XDUT_HI vdd_hi vss inp_hi inn_hi out_hi nanopower_comparator
+CL_HI out_hi 0 15p
+
+* ---- Channel CS_HI: Cold-start HIGH polarity verification (+50 mV at t=0) ----
+VINN_CS inn_cs_s 0 {{VCM_MD}}
+RINN_CS inn_cs_s inn_cs 10k
+VINP_CS inp_cs_s 0 {{MD_P50}}
+RINP_CS inp_cs_s inp_cs 10k
+XDUT_CS vdd_cs vss inp_cs inn_cs out_cs nanopower_comparator
+CL_CS out_cs 0 15p
+
+* ---- Channel DP: Dual-overdrive dispersion (30 mV OD vs 100 mV OD at Vcm_md) ----
+VINN_DP inn_dp_s 0 {{VCM_MD}}
+RINN_DP inn_dp_s inn_dp 10k
+VINP_DP inp_dp_s 0 PWL(0 {{MD_M50}} 299.9u {{MD_M50}} 300.1u {{MD_P30}} 599.9u {{MD_P30}} 600.1u {{MD_M30}} 899.9u {{MD_M30}} 900.1u {{MD_P100}} 1099.9u {{MD_P100}} 1100.1u {{MD_M100}})
+RINP_DP inp_dp_s inp_dp 10k
+XDUT_DP vdd_dp vss inp_dp inn_dp out_dp nanopower_comparator
+CL_DP out_dp 0 15p
+
+.control
+set noaskquit
+set filetype=binary
+foreach tc -40 27 85
+  option temp=$tc
+  tran 1u 1350u 0 2u uic
+  write out_{$tc}.raw all
+  destroy all
+end
+quit
+.endc
+.end

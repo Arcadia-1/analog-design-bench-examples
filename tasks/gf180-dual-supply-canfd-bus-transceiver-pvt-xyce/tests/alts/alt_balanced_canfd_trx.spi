@@ -1,0 +1,117 @@
+* Hierarchical balanced dual-supply CAN FD transceiver (GF180MCU, 6 V core + VIO interface).
+* Distinct modular architecture:
+*   - inv_unit: reusable 6 V CMOS inverter cell instantiated across TX predriver and mode logic
+*   - vio_tx_shifter: VIO-domain NOR request with fail-silent pull-down and wide-poly VCC level shift
+*   - floating_well_ctl: multi-finger self-selecting high-side N-well isolation controller
+*   - tx_output_stage: split-ballast (m=2), quad-pad (m=4) balanced CANH/CANL driver with CANL OV foldback
+*   - rx_hyst_comparator: larger-area low-offset differential comparator with lower-power switched ladder
+*   - wake_rxd_stage: lower-cap/higher-R wake qualifier (matched RC, faster normal bypass) + VIO-gated RXD driver
+
+.subckt inv_unit vp vn a y
+Mp y a vp vp pfet_06v0 w=11.2u l=0.5u
+Mn y a vn vn nfet_06v0 w=4u l=0.6u
+.ends inv_unit
+
+.subckt vio_tx_shifter vcc vio vss txd stb reqb
+Mpt1 ti stb vio vio pfet_06v0 w=60u l=0.5u
+Mpt2 req txd ti vio pfet_06v0 w=60u l=0.5u
+Mnt3 req txd vss vss nfet_06v0 w=18u l=0.6u
+Mnt4 req stb vss vss nfet_06v0 w=14u l=0.6u
+Xt0 req vss vss ppolyf_u_3k r_width=1.2u r_length=240.0u
+Mnt5 reqb req vss vss nfet_06v0 w=32u l=0.6u
+Xtrel vcc reqb vss npolyf_u r_width=1.4u r_length=68.5u
+.ends vio_tx_shifter
+
+.subckt floating_well_ctl vcc vss high well
+Mpwh well vcc high well pfet_06v0 w=75u l=0.5u m=6
+Mpsel select vcc well well pfet_06v0 w=90u l=0.5u
+Mnsel select vcc vss vss nfet_06v0 w=1u l=0.6u
+Mpwc well select vcc well pfet_06v0 w=65u l=0.5u m=20
+Xwb well vcc vss ppolyf_u_3k r_width=1.2u r_length=780.0u
+.ends floating_well_ctl
+
+.subckt tx_output_stage vcc vss reqb well high low canh canl
+* Predriver chain using reusable inv_unit cells + matched output gate buffers
+Xde1 vcc vss reqb de1 inv_unit
+Xde2 vcc vss de1 de2 inv_unit m=3
+Mnt8n de3 de2 vss vss nfet_06v0 w=36u l=0.6u
+Mpt8p de3 de2 vcc vcc pfet_06v0 w=50.4u l=0.5u m=2
+Mnt9n de4 de3 vss vss nfet_06v0 w=46u l=0.6u
+Mpt9p de4 de3 vcc vcc pfet_06v0 w=62u l=0.5u m=2
+Mndh gh de3 vss vss nfet_06v0 w=68u l=0.6u m=2
+Mpdh gh de3 well well pfet_06v0 w=82u l=0.5u m=4
+* CANL overvoltage blocks low-side gate pull-up while bleeder discharges gl
+Xlimref canl lsense vss npolyf_u r_width=1.2u r_length=2.0u
+Mpcl vl lsense vcc vcc pfet_06v0 w=84u l=0.5u m=5
+Mpdl gl de4 vl vcc pfet_06v0 w=72u l=0.5u m=3
+Mndl gl de4 vss vss nfet_06v0 w=88u l=0.6u
+Xfstop gl vss vss npolyf_u r_width=1.2u r_length=34.8u
+* Split source ballast (m=2) + multi-finger output devices + quad pad resistors (m=4)
+Xhi vcc sp vss npolyf_u r_width=8.25u r_length=1.194u m=2
+Xlo sn vss vss npolyf_u r_width=8.10u r_length=1.194u m=2
+Mppower high gh sp well pfet_06v0 w=75u l=0.5u m=40
+Mnpower low gl sn vss nfet_06v0 w=50u l=0.6u m=20
+Xhpad high canh vss npolyf_u r_width=37.5u r_length=1.192u m=4
+Xlpad low canl vss npolyf_u r_width=37.5u r_length=1.192u m=4
+.ends tx_output_stage
+
+.subckt rx_hyst_comparator vcc vss high low dom
+* High-impedance matched attenuator (r_width=1.2u) and lower-current switched reference ladder
+Xinh h high vss ppolyf_u_3k r_width=1.2u r_length=92.0u
+Xinl l low vss ppolyf_u_3k r_width=1.2u r_length=92.0u
+Xmixh h refh vss ppolyf_u_3k r_width=1.2u r_length=68.8u
+Xmixl l refl vss ppolyf_u_3k r_width=1.2u r_length=68.8u
+Xrefp vcc refl vss npolyf_u r_width=1.4u r_length=144.0u
+Xrefo refl refs vss npolyf_u r_width=1.4u r_length=21.2u
+Xrefy refs refh vss npolyf_u r_width=1.4u r_length=9.2u
+Xrefn refh vss vss npolyf_u r_width=1.4u r_length=144.0u
+Mnhy refs dom refh vss nfet_06v0 w=60u l=0.6u
+* Larger-area differential pair and active mirror load for tighter MC threshold spread
+Mnip cmp h tail vss nfet_06v0 w=9u l=0.6u
+Mnin mir l tail vss nfet_06v0 w=9u l=0.6u
+Xit tail vss vss npolyf_u r_width=1.2u r_length=44.0u
+Mpip cmp mir vcc vcc pfet_06v0 w=24u l=0.7u
+Mpin mir mir vcc vcc pfet_06v0 w=24u l=0.7u
+Mncmpn dom cmp vss vss nfet_06v0 w=3.6u l=0.6u
+Mpcmpp dom cmp vcc vcc pfet_06v0 w=21.6u l=0.5u
+.ends rx_hyst_comparator
+
+.subckt wake_rxd_stage vcc vio vss stb dom rxd
+* Lower-power standby detector and VIO presence qualifier
+Xst vcc run vss npolyf_u r_width=1.2u r_length=255.0u
+Mnst run stb vss vss nfet_06v0 w=14u l=0.6u
+Xsleep vcc vss run sleep inv_unit
+Xactive vcc vss sleep active inv_unit
+Xiomon vcc iooff vss npolyf_u r_width=1.2u r_length=285.0u
+Xiosense vio iosense vss npolyf_u r_width=1.2u r_length=44.0u
+Mniomon iooff iosense vss vss nfet_06v0 w=16u l=0.6u
+Xiook vcc vss iooff iook inv_unit
+* VIO-qualified NAND + continuous-time wake filter (20u x 20u MIM, matched RC) + normal bypass
+Mprx1a rxbar dom vcc vcc pfet_06v0 w=16u l=0.5u
+Mprx1b rxbar iook vcc vcc pfet_06v0 w=16u l=0.5u
+Mnrx1a rxbar dom rxmid vss nfet_06v0 w=10u l=0.6u
+Mnrx1b rxmid iook vss vss nfet_06v0 w=14u l=0.6u
+Xwake rxbar q vss ppolyf_u_3k r_width=1.1u r_length=200.0u
+Xwakec q vss cap_mim_2f0ff c_width=20.0u c_length=20.0u
+Mnbyp q active rxbar vss nfet_06v0 w=20u l=0.6u
+Mpbyp q sleep rxbar vcc pfet_06v0 w=54u l=0.5u
+* RXD buffer chain with VCC-off pull-down and multi-finger VIO output driver
+Mnrx2n qbar q vss vss nfet_06v0 w=3.2u l=0.6u
+Mprx2p qbar q vcc vcc pfet_06v0 w=8.6u l=0.5u
+Mnrx3n driveb qbar vss vss nfet_06v0 w=11u l=0.6u
+Mprx3p driveb qbar vcc vcc pfet_06v0 w=30.8u l=0.5u
+Mnrx4n drive driveb vss vss nfet_06v0 w=36u l=0.6u
+Mprx4p drive driveb vcc vcc pfet_06v0 w=50.4u l=0.5u m=2
+Xsafe drive vss vss npolyf_u r_width=1.2u r_length=37.0u
+Mnoutn dout drive vss vss nfet_06v0 w=50u l=0.6u m=2
+Mpoutp dout drive vio vio pfet_06v0 w=64u l=0.5u m=5
+Xopad dout rxd vss npolyf_u r_width=4.55u r_length=1.194u
+.ends wake_rxd_stage
+
+.subckt canfd_bus_trx vcc vio vss txd rxd canh canl stb
+Xshifter vcc vio vss txd stb reqb vio_tx_shifter
+Xwellctl vcc vss high well floating_well_ctl
+Xtxdrv vcc vss reqb well high low canh canl tx_output_stage
+Xrxcomp vcc vss high low dom rx_hyst_comparator
+Xwakerx vcc vio vss stb dom rxd wake_rxd_stage
+.ends canfd_bus_trx

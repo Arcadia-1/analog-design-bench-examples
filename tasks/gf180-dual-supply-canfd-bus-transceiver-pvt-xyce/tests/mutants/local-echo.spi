@@ -1,0 +1,71 @@
+* GF180, fail-silent transceiver. Isolated transmit logic and self-biased differential receiver.
+.subckt inv6 vp vn a y
+Mp y a vp vp pfet_06v0 w=8u l=0.5u
+Mn y a vn vn nfet_06v0 w=4u l=0.6u
+.ends inv6
+.subckt canfd_bus_trx vcc vio vss txd rxd canh canl stb
+* Only allow an active transmit request if VIO is present. VCC sensing in series.
+Mp1 en1 txd vio vio pfet_06v0 w=18u l=0.5u
+Mp2 req stb en1 vio pfet_06v0 w=18u l=0.5u
+Mn1 req txd vss vss nfet_06v0 w=5u l=0.6u
+Mn2 req stb vss vss nfet_06v0 w=5u l=0.6u
+Xrr req vss vss ppolyf_u_3k r_width=1u r_length=8u
+* Highest-rail well for the high-side output and predriver.
+Mwa well canh vcc well pfet_06v0 w=80u l=0.5u m=5
+Mwi isolate vcc well well pfet_06v0 w=32u l=0.5u
+Mwn isolate vcc vss vss nfet_06v0 w=0.5u l=2u
+Mtrack well isolate2 canh well pfet_06v0 w=70u l=0.5u m=3
+Xwi well vss isolate isolate2 inv6
+Mwh well isolate vcc well pfet_06v0 w=80u l=0.5u m=2
+Xwell well vss cap_mim_2f0ff c_width=70u c_length=70u
+Mwb well vcc canh well pfet_06v0 w=80u l=0.5u m=2
+Xrb well neg vss ppolyf_u_3k r_width=1u r_length=4u
+Mlv neg req ne vss nfet_06v0 w=14u l=0.6u
+Moff ne vcc vss vss nfet_06v0 w=8u l=0.6u
+Xb1 well vss neg pos inv6
+Mp3 gp pos well well pfet_06v0 w=65u l=0.5u
+Mn3 gp pos vss vss nfet_06v0 w=36u l=0.6u
+Mp4 gn gp well well pfet_06v0 w=80u l=0.5u
+Mn4 gn gp vss vss nfet_06v0 w=45u l=0.6u
+Xpd well vss neg gp0 inv6
+Mpp gp2 gp0 well well pfet_06v0 w=22u l=0.5u
+Mnp gp2 gp0 vss vss nfet_06v0 w=13u l=0.6u
+Mhi dh gp2 vcc well pfet_06v0 w=70u l=0.5u m=12
+Mlo dl gn vss vss nfet_06v0 w=56u l=0.6u m=6
+Xbh dh canh vss ppolyf_u r_width=18u r_length=2.22u m=2
+Xbl dl canl vss ppolyf_u r_width=18u r_length=2.22u m=2
+* Attenuated comparator inputs, built-in offset and positive feedback.
+Xrh canh ih vss ppolyf_u_3k r_width=1u r_length=40u
+Xrl canl il vss ppolyf_u_3k r_width=1u r_length=40u
+Xvh1 ih vss vss ppolyf_u_3k r_width=1u r_length=97u
+Xvl1 il vss vss ppolyf_u_3k r_width=1u r_length=97u
+Xvh ih vcc vss ppolyf_u_3k r_width=1u r_length=80u
+Xgh ih vss vss ppolyf_u_3k r_width=1u r_length=305u
+Xvl il vcc vss ppolyf_u_3k r_width=1u r_length=62u
+Xbleed sense vss vss ppolyf_u_3k r_width=1u r_length=55u
+Xf ih midfb vss ppolyf_u_3k r_width=1u r_length=610u
+Xf2 midfb sense vss ppolyf_u_3k r_width=1u r_length=610u
+Xrbias vcc bias vss ppolyf_u_3k r_width=1u r_length=34u
+Mref bias bias vss vss nfet_06v0 w=10u l=1.2u
+Mtail tail bias vss vss nfet_06v0 w=16u l=1.2u
+Mih mir ih tail vss nfet_06v0 w=6u l=0.8u
+Mil raw il tail vss nfet_06v0 w=6u l=0.8u
+Mpm mir mir vcc vcc pfet_06v0 w=12u l=0.8u
+Mpo raw mir vcc vcc pfet_06v0 w=12u l=0.8u
+Xi1 vcc vss raw nraw inv6
+Xi2 vcc vss nraw sense inv6
+* Select a much longer qualification time while in standby.
+Xrdel sense qual vss ppolyf_u_3k r_width=1u r_length=105u
+Xcdel qual vss cap_mim_2f0ff c_width=26u c_length=26u
+Xrst vcc stbn vss ppolyf_u_3k r_width=1u r_length=32u
+Xfilt stbn vss cap_mim_2f0ff c_width=15u c_length=15u
+Mst stbn stb vss vss nfet_06v0 w=5u l=0.6u
+Xinv vcc vss stbn sb inv6
+Mdeln sense stbn qual vss nfet_06v0 w=10u l=0.6u
+Mdelp sense sb qual vcc pfet_06v0 w=22u l=0.5u
+Xbuf vcc vss qual b1 inv6
+Xcq b2 vss cap_mim_2f0ff c_width=15u c_length=15u
+Xbuf2 vcc vss txd b2 inv6
+Mop rxd b2 vio vio pfet_06v0 w=50u l=0.5u m=2
+Mon rxd b2 vss vss nfet_06v0 w=32u l=0.6u
+.ends canfd_bus_trx

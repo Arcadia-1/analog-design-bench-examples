@@ -1,0 +1,52 @@
+ths4521 hidden closed-loop DC offset, VOCM tracking, and 10 kHz CMRR mismatch MC bench (tt, 3.3 V, 27 C)
+
+include "sg13g2_vacask_common.lib"
+include "cornerMOShv.lib" section=mos_tt
+include "cornerMOSlv.lib" section=mos_tt
+include "cornerHBT.lib" section=hbt_typ
+include "cornerRES.lib" section=res_typ
+include "cornerCAP.lib" section=cap_typ
+include "circuit.sim"
+
+model vsource vsource
+model vcvs vcvs
+
+vdd (vdd 0) vsource dc=3.3 mag=0
+vvocm (vocm_s 0) vsource dc=1.65 mag=0
+rvocm (vocm_s vocm) sg13g2_default_mod_r r=1k
+vpd (pd_s 0) vsource dc=3.3 mag=0
+rpd (pd_s pd) sg13g2_default_mod_r r=1k
+
+vcm_s (cmin 0) vsource dc=1.65 mag=0
+vdm_dc (dm_n 0) vsource dc=0 mag=0
+edp (inps cmin dm_n 0) vcvs gain=0.5
+edn (inms cmin dm_n 0) vcvs gain=-0.5
+vsin (sin_s inps) vsource dc=0 mag=0
+rsin (sin_s rgp_in) sg13g2_default_mod_r r=50
+rgp (rgp_in inp_s) sg13g2_default_mod_r r=1k
+rgn (inms   inm_s) sg13g2_default_mod_r r=1.05k
+rfp (outn   inp_s) sg13g2_default_mod_r r=1k
+rfn (outp   inm_s) sg13g2_default_mod_r r=1k
+vmp (inp_s  inp)   vsource dc=0
+vmn (inm_s  inm)   vsource dc=0
+
+xdut (vdd 0 inp inm vocm pd outp outn) fda
+rl (outp outn) sg13g2_default_mod_r r=1k
+clp (outp 0) sg13g2_default_mod_c c=2p
+cln (outn 0) sg13g2_default_mod_c c=2p
+
+control
+  options temp=27 abstol=1e-9 op_itl=300 op_itlcont=250
+
+  // 1. Mid-VOCM DC operating point (Vos & VOCM error)
+  analysis op_vm op
+
+  // 2. Real mismatched 10 kHz CMRR
+  alter instance("vcm_s") mag=1
+  analysis ac_cmrr ac from=10k to=10k mode="lin" points=1
+  alter instance("vcm_s") mag=0
+
+  // 3. Closed-loop differential AC gain & -3 dB BW
+  alter instance("vsin") mag=1
+  analysis ac_cl ac from=10k to=1G mode="dec" points=15
+endc

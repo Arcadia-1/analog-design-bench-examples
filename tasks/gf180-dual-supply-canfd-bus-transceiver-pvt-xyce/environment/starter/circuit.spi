@@ -1,0 +1,7 @@
+* Starter interface shell for gf180-dual-supply-canfd-bus-transceiver-pvt-xyce.
+* Implement your complete pure-PDK transistor-level circuit inside .subckt canfd_bus_trx.
+* Pin order is fixed; see /app/spec/README.md for full specifications and signoff rules.
+
+.subckt canfd_bus_trx vcc vio vss txd rxd canh canl stb
+* TODO: Implement your transistor-level circuit here.
+.ends canfd_bus_trx

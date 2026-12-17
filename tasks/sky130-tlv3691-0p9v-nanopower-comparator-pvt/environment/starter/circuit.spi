@@ -1,0 +1,7 @@
+* Starter interface shell for sky130-tlv3691-0p9v-nanopower-comparator-pvt.
+* Implement your complete pure-PDK transistor-level circuit inside .subckt nanopower_comparator.
+* Pin order is fixed; see /app/spec/README.md for full specifications and signoff rules.
+
+.subckt nanopower_comparator vdd vss vinp vinn vout
+* TODO: Implement your transistor-level circuit here.
+.ends nanopower_comparator

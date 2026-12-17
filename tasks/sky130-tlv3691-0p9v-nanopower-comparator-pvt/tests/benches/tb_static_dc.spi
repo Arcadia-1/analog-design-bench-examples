@@ -1,0 +1,82 @@
+* Hidden bench 1: Static DC checks (.op) across 3 temperatures (-40, 27, 85 C)
+* - 6 unloaded RRIO operating points ({lo, md, hi} x {HIGH +50 mV, LOW -50 mV})
+* - Metered supply current IQ, total static power, input bias currents through 10 kOhm
+* - Loaded push-pull output swing VOH / VOL at ILOAD_DC (15 uA @ 0.90 V, 50 uA @ >=1.20 V)
+.lib "{{MODEL_LIB}}" {{CORNER}}
+.include "{{DUT_FILE}}"
+.options reltol=1e-4 abstol=1e-13 vntol=1e-6
+
+VSS vss 0 0
+
+* ---- 6 Unloaded RRIO Static Operating Points ----
+VDD_LH vdd_lh 0 {{VDD}}
+VINP_LH inp_lh_s 0 {{LO_P50}}
+RINP_LH inp_lh_s inp_lh 10k
+VINN_LH inn_lh_s 0 {{VCM_LO}}
+RINN_LH inn_lh_s inn_lh 10k
+XDUT_LH vdd_lh vss inp_lh inn_lh out_lh nanopower_comparator
+
+VDD_LL vdd_ll 0 {{VDD}}
+VINP_LL inp_ll_s 0 {{LO_M50}}
+RINP_LL inp_ll_s inp_ll 10k
+VINN_LL inn_ll_s 0 {{VCM_LO}}
+RINN_LL inn_ll_s inn_ll 10k
+XDUT_LL vdd_ll vss inp_ll inn_ll out_ll nanopower_comparator
+
+VDD_MH vdd_mh 0 {{VDD}}
+VINP_MH inp_mh_s 0 {{MD_P50}}
+RINP_MH inp_mh_s inp_mh 10k
+VINN_MH inn_mh_s 0 {{VCM_MD}}
+RINN_MH inn_mh_s inn_mh 10k
+XDUT_MH vdd_mh vss inp_mh inn_mh out_mh nanopower_comparator
+
+VDD_ML vdd_ml 0 {{VDD}}
+VINP_ML inp_ml_s 0 {{MD_M50}}
+RINP_ML inp_ml_s inp_ml 10k
+VINN_ML inn_ml_s 0 {{VCM_MD}}
+RINN_ML inn_ml_s inn_ml 10k
+XDUT_ML vdd_ml vss inp_ml inn_ml out_ml nanopower_comparator
+
+VDD_HH vdd_hh 0 {{VDD}}
+VINP_HH inp_hh_s 0 {{HI_P50}}
+RINP_HH inp_hh_s inp_hh 10k
+VINN_HH inn_hh_s 0 {{VCM_HI}}
+RINN_HH inn_hh_s inn_hh 10k
+XDUT_HH vdd_hh vss inp_hh inn_hh out_hh nanopower_comparator
+
+VDD_HL vdd_hl 0 {{VDD}}
+VINP_HL inp_hl_s 0 {{HI_M50}}
+RINP_HL inp_hl_s inp_hl 10k
+VINN_HL inn_hl_s 0 {{VCM_HI}}
+RINN_HL inn_hl_s inn_hl 10k
+XDUT_HL vdd_hl vss inp_hl inn_hl out_hl nanopower_comparator
+
+* ---- Loaded Push-Pull Output Drive (VOH sourcing, VOL sinking) ----
+VDD_OH vdd_oh 0 {{VDD}}
+VINP_OH inp_oh_s 0 {{MD_P50}}
+RINP_OH inp_oh_s inp_oh 10k
+VINN_OH inn_oh_s 0 {{VCM_MD}}
+RINN_OH inn_oh_s inn_oh 10k
+XDUT_OH vdd_oh vss inp_oh inn_oh out_oh nanopower_comparator
+ILOAD_OH out_oh 0 {{ILOAD_DC}}
+
+VDD_OL vdd_ol 0 {{VDD}}
+VINP_OL inp_ol_s 0 {{MD_M50}}
+RINP_OL inp_ol_s inp_ol 10k
+VINN_OL inn_ol_s 0 {{VCM_MD}}
+RINN_OL inn_ol_s inn_ol 10k
+XDUT_OL vdd_ol vss inp_ol inn_ol out_ol nanopower_comparator
+ILOAD_OL vdd_ol out_ol {{ILOAD_DC}}
+
+.control
+set noaskquit
+set filetype=binary
+foreach tc -40 27 85
+  option temp=$tc
+  op
+  write op_{$tc}.raw all
+  destroy all
+end
+quit
+.endc
+.end

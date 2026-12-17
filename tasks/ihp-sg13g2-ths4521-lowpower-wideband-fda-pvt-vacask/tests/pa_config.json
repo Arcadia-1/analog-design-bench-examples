@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "slot": 31,
+  "id": "ihp-sg13g2-ths4521-lowpower-wideband-fda-pvt-vacask",
+  "area_max_um2": 80000.0,
+  "area_hard_abort_mult": 10.0,
+  "power_weight": 0.5,
+  "area_weight": 0.5,
+  "power": {
+    "key": "iq_pvt_ua",
+    "mode": "lower_ratio",
+    "limit": 1600.0,
+    "unit": "uA",
+    "extract": {
+      "source": "report_metrics",
+      "field": "iq_max_ma",
+      "agg": "max",
+      "scale": 1000.0
+    }
+  },
+  "power_checks": [
+    "power_active_iq",
+    "power_dynamic_idd"
+  ],
+  "area_checks": []
+}
