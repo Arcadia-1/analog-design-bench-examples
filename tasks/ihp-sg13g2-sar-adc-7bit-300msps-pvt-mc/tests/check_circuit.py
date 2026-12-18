@@ -15,19 +15,19 @@ TOP = "sar_adc"
 TOP_PORTS = "vinp vinn clk rst_n start done D6 D5 D4 D3 D2 D1 D0 VDD VSS".split()
 RANGES = {
     "mos": {
-        "w": (0.15e-6, 200e-6),
+        "w": (0.15e-6, 100e-3),
         "l": (0.13e-6, 20e-6),
-        "ng": (1, 64),
-        "m": (1, 64),
+        "ng": (1, 100000),
+        "m": (1, 100000),
         "ad": (0.0, 1e-9),
         "as": (0.0, 1e-9),
         "pd": (0.0, 1e-3),
         "ps": (0.0, 1e-3),
     },
     "cap": {
-        "w": (1.14e-6, 75e-6),
-        "l": (1.14e-6, 75e-6),
-        "m": (1, 1024),
+        "w": (1.14e-6, 1000e-6),
+        "l": (1.14e-6, 1000e-6),
+        "m": (1, 100000),
     },
 }
 METAL_CAP_MIN = 0.5e-15
@@ -266,6 +266,9 @@ def check_circuit(path: str, errs: list[str]) -> None:
                         errs.append(f"{sname}: {iname}: w and l are required")
                     elif "w" in parsed_num:
                         w_val = parsed_num["w"]
+                        ng_val = parsed_num.get("ng", 1.0)
+                        if ng_val >= 1.0 and ng_val == int(ng_val) and (w_val / ng_val) < 0.15e-6 * (1.0 - 1e-9):
+                            errs.append(f"{sname}: {iname}: per-finger width w/ng={w_val / ng_val:g} below 0.15u")
                         area_lim = DIFF_LEN_MAX * w_val * (1.0 + 1e-9)
                         perim_lim = 2.0 * (w_val + DIFF_LEN_MAX) * (1.0 + 1e-9)
                         for ak in ("ad", "as"):
@@ -383,7 +386,7 @@ def main() -> None:
 import math
 from pathlib import Path as _LaPath
 
-AREA_MAX_UM2 = 3000.0
+AREA_MAX_UM2 = 2000.0
 _LAYOUT_PDK = 'ihp'
 _LAYOUT_TOPS = [('sar_adc', 1.0)]
 _LAYOUT_IS_VACASK = False
@@ -392,9 +395,9 @@ _LA_SCALE = {"t": 1e12, "g": 1e9, "meg": 1e6, "k": 1e3, "m": 1e-3, "u": 1e-6, "n
 _LA_VACASK_SCALE = {"T": 1e12, "t": 1e12, "G": 1e9, "g": 1e9, "MEG": 1e6, "meg": 1e6, "M": 1e6, "K": 1e3, "k": 1e3, "m": 1e-3, "U": 1e-6, "u": 1e-6, "N": 1e-9, "n": 1e-9, "P": 1e-12, "p": 1e-12, "F": 1e-15, "f": 1e-15, "A": 1e-18, "a": 1e-18, "mil": 25.4e-6}
 _LA_NUM_RE = __import__("re").compile(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(meg|mil|[tgkmunpfa])?(?:[a-z_]*)$", __import__("re").IGNORECASE)
 _LA_T08_IND = {"ind_sym_1n0": 65000.0, "ind_sym_1n5": 124000.0, "ind_sym_2n0": 130000.0, "ind_sym_2n5": 67000.0, "ind_sym_3n0": 127000.0, "ind_sym_3n5": 186000.0, "ind_sym_4n0": 95000.0, "ind_sym_4n5": 128000.0, "ind_sym_5n5": 130000.0, "ind_sym_6n5": 194000.0, "ind_sym_8n0": 168000.0}
-_LA_IHP_STDCELL = {"sg13g2_a21o_1": 13.83, "sg13g2_a21o_2": 18.24, "sg13g2_a21oi_1": 11.38, "sg13g2_a21oi_2": 22.77, "sg13g2_a221oi_1": 18.97, "sg13g2_a22oi_1": 15.18, "sg13g2_and2_1": 9.83, "sg13g2_and2_2": 13.63, "sg13g2_and3_1": 12.85, "sg13g2_and3_2": 16.65, "sg13g2_and4_1": 15.87, "sg13g2_and4_2": 19.67, "sg13g2_antennanp": 5.44, "sg13g2_buf_1": 6.63, "sg13g2_buf_16": 83.48, "sg13g2_buf_2": 10.93, "sg13g2_buf_4": 20.11, "sg13g2_buf_8": 41.74, "sg13g2_decap_4": 6.6, "sg13g2_decap_8": 13.21, "sg13g2_dfrbp_1": 43.21, "sg13g2_dfrbp_2": 50.35, "sg13g2_dfrbpq_1": 39.41, "sg13g2_dfrbpq_2": 42.76, "sg13g2_dlhq_1": 27.4, "sg13g2_dlhr_1": 37.41, "sg13g2_dlhrq_1": 30.29, "sg13g2_dllr_1": 37.41, "sg13g2_dllrq_1": 30.29, "sg13g2_dlygate4sd1_1": 11.3, "sg13g2_dlygate4sd2_1": 12.15, "sg13g2_dlygate4sd3_1": 14.45, "sg13g2_ebufn_2": 21.87, "sg13g2_ebufn_4": 37.94, "sg13g2_ebufn_8": 72.09, "sg13g2_einvn_2": 17.34, "sg13g2_einvn_4": 34.15, "sg13g2_einvn_8": 64.5, "sg13g2_fill_1": 1.81, "sg13g2_fill_2": 3.63, "sg13g2_fill_4": 7.26, "sg13g2_fill_8": 14.52, "sg13g2_inv_1": 3.79, "sg13g2_inv_16": 60.71, "sg13g2_inv_2": 7.59, "sg13g2_inv_4": 15.18, "sg13g2_inv_8": 30.36, "sg13g2_lgcp_1": 30.19, "sg13g2_mux2_1": 20.83, "sg13g2_mux2_2": 24.62, "sg13g2_mux4_1": 43.94, "sg13g2_nand2_1": 7.59, "sg13g2_nand2_2": 15.01, "sg13g2_nand2b_1": 10.42, "sg13g2_nand2b_2": 17.85, "sg13g2_nand3_1": 11.38, "sg13g2_nand3b_1": 14.22, "sg13g2_nand4_1": 15.18, "sg13g2_nor2_1": 7.59, "sg13g2_nor2_2": 15.18, "sg13g2_nor2b_1": 10.42, "sg13g2_nor2b_2": 18.36, "sg13g2_nor3_1": 11.57, "sg13g2_nor3_2": 22.77, "sg13g2_nor4_1": 15.18, "sg13g2_nor4_2": 30.36, "sg13g2_o21ai_1": 11.72, "sg13g2_or2_1": 9.47, "sg13g2_or2_2": 13.26, "sg13g2_or3_1": 13.28, "sg13g2_or3_2": 17.07, "sg13g2_or4_1": 16.44, "sg13g2_or4_2": 20.24, "sg13g2_sdfbbp_1": 64.83, "sg13g2_sdfrbp_1": 63.59, "sg13g2_sdfrbp_2": 71.18, "sg13g2_sdfrbpq_1": 56.45, "sg13g2_sdfrbpq_2": 60.24, "sg13g2_sighold": 3.78, "sg13g2_slgcp_1": 32.01, "sg13g2_tiehi": 5.94, "sg13g2_tielo": 5.32, "sg13g2_xnor2_1": 17.42, "sg13g2_xor2_1": 17.71}
-_LA_CAP_UM2_PER_PF = {"gf180": 500.0, "sky130": 500.0, "ihp": 666.6667}
-_LA_RES_UM2_PER_KOHM = {"gf180": 0.5, "sky130": 0.1, "ihp": 0.2}
+_LA_IHP_STDCELL = {"sg13g2_a21o_1": 12.81, "sg13g2_a21o_2": 16.9, "sg13g2_a21oi_1": 10.55, "sg13g2_a21oi_2": 21.09, "sg13g2_a221oi_1": 17.58, "sg13g2_a22oi_1": 14.06, "sg13g2_and2_1": 9.11, "sg13g2_and2_2": 12.63, "sg13g2_and3_1": 11.91, "sg13g2_and3_2": 15.42, "sg13g2_and4_1": 14.7, "sg13g2_and4_2": 18.22, "sg13g2_antennanp": 5.44, "sg13g2_buf_1": 6.14, "sg13g2_buf_16": 77.34, "sg13g2_buf_2": 10.13, "sg13g2_buf_4": 18.64, "sg13g2_buf_8": 38.67, "sg13g2_decap_4": 6.39, "sg13g2_decap_8": 12.78, "sg13g2_dfrbp_1": 40.03, "sg13g2_dfrbp_2": 46.65, "sg13g2_dfrbpq_1": 36.51, "sg13g2_dfrbpq_2": 39.61, "sg13g2_dlhq_1": 25.38, "sg13g2_dlhr_1": 34.66, "sg13g2_dlhrq_1": 28.07, "sg13g2_dllr_1": 34.66, "sg13g2_dllrq_1": 28.07, "sg13g2_dlygate4sd1_1": 10.47, "sg13g2_dlygate4sd2_1": 11.32, "sg13g2_dlygate4sd3_1": 13.62, "sg13g2_ebufn_2": 20.26, "sg13g2_ebufn_4": 35.15, "sg13g2_ebufn_8": 66.79, "sg13g2_einvn_2": 16.07, "sg13g2_einvn_4": 31.64, "sg13g2_einvn_8": 59.76, "sg13g2_fill_1": 1.81, "sg13g2_fill_2": 3.63, "sg13g2_fill_4": 7.26, "sg13g2_fill_8": 14.52, "sg13g2_inv_1": 3.52, "sg13g2_inv_16": 56.25, "sg13g2_inv_2": 7.03, "sg13g2_inv_4": 14.06, "sg13g2_inv_8": 28.12, "sg13g2_lgcp_1": 27.97, "sg13g2_mux2_1": 19.3, "sg13g2_mux2_2": 22.81, "sg13g2_mux4_1": 40.71, "sg13g2_nand2_1": 7.03, "sg13g2_nand2_2": 13.91, "sg13g2_nand2b_1": 9.66, "sg13g2_nand2b_2": 16.54, "sg13g2_nand3_1": 10.55, "sg13g2_nand3b_1": 13.17, "sg13g2_nand4_1": 14.06, "sg13g2_nor2_1": 7.03, "sg13g2_nor2_2": 14.06, "sg13g2_nor2b_1": 9.66, "sg13g2_nor2b_2": 17.01, "sg13g2_nor3_1": 10.72, "sg13g2_nor3_2": 21.09, "sg13g2_nor4_1": 14.06, "sg13g2_nor4_2": 28.12, "sg13g2_o21ai_1": 10.88, "sg13g2_or2_1": 8.77, "sg13g2_or2_2": 12.29, "sg13g2_or3_1": 12.3, "sg13g2_or3_2": 15.82, "sg13g2_or4_1": 15.23, "sg13g2_or4_2": 18.75, "sg13g2_sdfbbp_1": 60.06, "sg13g2_sdfrbp_1": 58.91, "sg13g2_sdfrbp_2": 65.94, "sg13g2_sdfrbpq_1": 52.3, "sg13g2_sdfrbpq_2": 55.81, "sg13g2_sighold": 3.58, "sg13g2_slgcp_1": 29.65, "sg13g2_tiehi": 5.5, "sg13g2_tielo": 4.93, "sg13g2_xnor2_1": 16.14, "sg13g2_xor2_1": 16.41}
+_LA_CAP_UM2_PER_PF = {"gf180": 500.0, "sky130": 500.0, "ihp": 500.0}
+_LA_RES_UM2_PER_KOHM = {"gf180": 0.25, "sky130": 0.25, "ihp": 0.25}
 
 
 def _la_split_tokens(ln):
@@ -532,26 +535,38 @@ def _la_parse_spice(text):
 
 def _la_parse_vacask(text):
     _re = __import__("re")
-    lines, cont_next = [], False
-    for raw in text.splitlines():
-        cleaned = _re.sub(r"//.*", "", raw).strip()
-        if not cleaned:
-            cont_next = False
+    stripped = _re.sub(
+        r"//[^\n]*|/\*.*?\*/",
+        lambda m: ("\n" * m.group(0).count("\n")) if "\n" in m.group(0) else " ",
+        text,
+        flags=_re.S,
+    )
+    lines, pending = [], ""
+    for raw in stripped.splitlines():
+        cleaned = raw.rstrip()
+        if not pending and not cleaned.strip():
             continue
-        ends_bs = cleaned.endswith("\\")
-        if ends_bs:
-            cleaned = cleaned[:-1].rstrip()
-        if (cont_next or cleaned.startswith("+")) and lines:
-            part = cleaned[1:].strip() if (not cont_next and cleaned.startswith("+")) else cleaned
+        if not pending and cleaned.lstrip().startswith("+") and lines:
+            part = cleaned.lstrip()[1:].strip()
             if part:
                 lines[-1] += " " + part
-        elif cleaned:
-            lines.append(cleaned)
-        cont_next = ends_bs
+            continue
+        if cleaned.endswith("\\"):
+            pending += cleaned[:-1] + " "
+            continue
+        pending += cleaned
+        if pending.count("(") > pending.count(")"):
+            pending += " "
+            continue
+        if pending.strip():
+            lines.append(pending.strip())
+        pending = ""
+    if pending.strip():
+        lines.append(pending.strip())
     global_params, subckts, cur = {}, {}, None
     for ln in lines:
         low = ln.lower()
-        m = _re.match(r"^subckt\s+(\S+)", ln, _re.IGNORECASE)
+        m = _re.match(r"^subckt\s+([A-Za-z_][A-Za-z0-9_]*)", ln, _re.IGNORECASE)
         if m:
             name = m.group(1).lower()
             cur = {"name": name, "global_params": global_params, "defaults": {}, "params": {}, "lines": []}
@@ -571,6 +586,23 @@ def _la_parse_vacask(text):
     return subckts
 
 
+def _la_strip_outer_parens(text):
+    s = text.strip()
+    if len(s) >= 2 and s[0] == "(" and s[-1] == ")":
+        depth, encloses = 0, True
+        for idx, ch in enumerate(s):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and idx < len(s) - 1:
+                    encloses = False
+                    break
+        if encloses and depth == 0:
+            return s[1:-1].strip()
+    return s
+
+
 def _la_device_area(pdk, kind, mod, kv, pos, env, is_vacask=False):
     _math = __import__("math")
     _re = __import__("re")
@@ -579,9 +611,11 @@ def _la_device_area(pdk, kind, mod, kv, pos, env, is_vacask=False):
     mf_val = _la_resolve(kv.get("mf"), env, is_vacask)
     vm_val = _la_resolve(kv.get("vm"), env, is_vacask)
     s_val = _la_resolve(kv.get("s"), env, is_vacask)
+    par_val = _la_resolve(kv.get("par"), env, is_vacask)
     mf_val = 1.0 if mf_val is None else mf_val
     vm_val = 1.0 if vm_val is None else vm_val
     s_val = 1.0 if s_val is None else s_val
+    par_val = 1.0 if par_val is None else par_val
     if m_val is not None and mult_val is not None:
         copies = m_val if (_math.isfinite(m_val) and _math.isfinite(mult_val) and abs(m_val - mult_val) < 1e-9) else m_val * mult_val
     elif m_val is not None:
@@ -590,9 +624,8 @@ def _la_device_area(pdk, kind, mod, kv, pos, env, is_vacask=False):
         copies = mult_val
     else:
         copies = 1.0
-    copies *= mf_val * vm_val * s_val
+    copies *= mf_val * vm_val * s_val * par_val
     ml = mod.lower()
-    l_sd = 0.70 if pdk == "gf180" else 0.55
     if ml in _LA_T08_IND:
         return _LA_T08_IND[ml] * copies
     if kind == "prim_l" or ml.startswith("ind_"):
@@ -606,7 +639,7 @@ def _la_device_area(pdk, kind, mod, kv, pos, env, is_vacask=False):
         if c_val is None and pos:
             c_val = _la_resolve(pos[-1], env, is_vacask)
         c_pf = max(0.0, (c_val or 0.0) * 1e12)
-        return 1.2 * c_pf * _LA_CAP_UM2_PER_PF[pdk] * copies
+        return 2.0 * c_pf * _LA_CAP_UM2_PER_PF[pdk] * copies
     if kind == "prim_r" or ml == "gf180_default_mod_r":
         r_val = _la_resolve(kv.get("r"), env, is_vacask)
         if r_val is None and pos:
@@ -617,72 +650,72 @@ def _la_device_area(pdk, kind, mod, kv, pos, env, is_vacask=False):
         w = _la_resolve(kv.get("w"), env, is_vacask)
         l = _la_resolve(kv.get("l"), env, is_vacask)
         if "fet_" in ml:
-            return 3.0 * max(0.0, w or 0.0) * (max(0.0, l or 0.0) + l_sd) * copies
+            return 3.0 * max(0.0, w or 0.0) * (max(0.0, l or 0.0) + 0.5) * copies
         if "cap_mim" in ml:
             w_um = max(0.0, w if w is not None else 2.0)
             l_um = max(0.0, l if l is not None else 2.0)
-            return 1.2 * (w_um + 1.6) * (l_um + 1.6) * copies
+            return 2.0 * w_um * l_um * copies
         if "cap_var" in ml:
             w_um = max(0.0, w if w is not None else 1.0)
             l_um = max(0.0, l if l is not None else 0.18)
-            return 1.5 * w_um * l_um * copies
+            return 2.0 * w_um * l_um * copies
         m_vpp = _re.search(r"cap_vpp_(\d+)p(\d+)x(\d+)p(\d+)", ml)
         if m_vpp:
             vw = float(f"{m_vpp.group(1)}.{m_vpp.group(2)}")
             vl = float(f"{m_vpp.group(3)}.{m_vpp.group(4)}")
-            return 1.5 * vw * vl * copies
+            return 2.0 * vw * vl * copies
         if "res_" in ml:
             m_fw = _re.search(r"res_x?high_po_(\d+)p(\d+)", ml)
             w_um = float(f"{m_fw.group(1)}.{m_fw.group(2)}") if m_fw else max(0.0, w if w is not None else 0.35)
             l_um = max(0.0, l or 0.0)
-            l_head = 2.08 if ("res_high_po" in ml or "res_xhigh_po" in ml) else 0.0
-            return 2.0 * (w_um + 0.5) * (l_um + l_head) * copies
+            return 2.0 * w_um * l_um * copies
         m_bjt = _re.search(r"w(\d+)p(\d+)l(\d+)p(\d+)", ml)
         if m_bjt:
             vw = float(f"{m_bjt.group(1)}.{m_bjt.group(2)}")
             vl = float(f"{m_bjt.group(3)}.{m_bjt.group(4)}")
-            return 2.0 * (vw + 4.0) * (vl + 4.0) * copies
+            return 3.0 * (vw + 4.0) * (vl + 4.0) * copies
         return 0.0
     if pdk == "gf180":
         if "fet" in ml:
             w_um = max(0.0, (_la_resolve(kv.get("w"), env, is_vacask) or 0.0) * 1e6)
             l_um = max(0.0, (_la_resolve(kv.get("l"), env, is_vacask) or 0.0) * 1e6)
-            return 3.0 * w_um * (l_um + l_sd) * copies
-        if "cap_mim" in ml:
+            return 3.0 * w_um * (l_um + 0.5) * copies
+        if "cap_mim" in ml or "cap_nmos" in ml or "cap_pmos" in ml:
             w_um = max(0.0, (_la_resolve(kv.get("c_width") or kv.get("w"), env, is_vacask) or 0.0) * 1e6)
             l_um = max(0.0, (_la_resolve(kv.get("c_length") or kv.get("l"), env, is_vacask) or 0.0) * 1e6)
-            return 1.2 * (w_um + 1.6) * (l_um + 1.6) * copies
-        if "cap_nmos" in ml or "cap_pmos" in ml:
-            w_um = max(0.0, (_la_resolve(kv.get("c_width") or kv.get("w"), env, is_vacask) or 0.0) * 1e6)
-            l_um = max(0.0, (_la_resolve(kv.get("c_length") or kv.get("l"), env, is_vacask) or 0.0) * 1e6)
-            return 1.5 * w_um * l_um * copies
-        if "polyf" in ml or "plus_" in ml or ml in ("rm1", "rm2", "rm3", "tm6k", "tm9k", "tm11k", "tm30k", "nwell"):
+            return 2.0 * w_um * l_um * copies
+        if "polyf" in ml or "plus_" in ml or ml in ("rm1", "rm2", "rm3", "rm4", "tm6k", "tm9k", "tm11k", "tm30k", "nwell"):
             w_um = max(0.0, (_la_resolve(kv.get("r_width") or kv.get("w"), env, is_vacask) or 0.0) * 1e6)
             l_um = max(0.0, (_la_resolve(kv.get("r_length") or kv.get("l"), env, is_vacask) or 0.0) * 1e6)
-            return 2.0 * (w_um + 0.5) * l_um * copies
+            return 2.0 * w_um * l_um * copies
         m_bjt = _re.search(r"(?:pnp|npn)_(\d+)p(\d+)x(\d+)p(\d+)", ml)
         if m_bjt:
             vw = float(f"{m_bjt.group(1)}.{m_bjt.group(2)}")
             vl = float(f"{m_bjt.group(3)}.{m_bjt.group(4)}")
-            return 2.0 * (vw + 4.0) * (vl + 4.0) * copies
+            return 3.0 * (vw + 4.0) * (vl + 4.0) * copies
         return 0.0
     if pdk == "ihp":
         if "nmos" in ml or "pmos" in ml:
             w_um = max(0.0, (_la_resolve(kv.get("w"), env, is_vacask) or 0.0) * 1e6)
             l_um = max(0.0, (_la_resolve(kv.get("l"), env, is_vacask) or 0.0) * 1e6)
-            return 3.0 * w_um * (l_um + l_sd) * copies
+            return 3.0 * w_um * (l_um + 0.5) * copies
         if "cap_cmim" in ml or "cap_rfcmim" in ml:
             w_um = max(0.0, (_la_resolve(kv.get("w"), env, is_vacask) or 0.0) * 1e6)
             l_um = max(0.0, (_la_resolve(kv.get("l"), env, is_vacask) or 0.0) * 1e6)
-            return 1.2 * (w_um + 1.6) * (l_um + 1.6) * copies
+            return 2.0 * w_um * l_um * copies
+        if "svaricap" in ml:
+            w_um = max(0.0, (_la_resolve(kv.get("w"), env, is_vacask) or 0.0) * 1e6)
+            l_um = max(0.0, (_la_resolve(kv.get("l"), env, is_vacask) or 0.0) * 1e6)
+            nx = _la_resolve(kv.get("nx"), env, is_vacask) or 1.0
+            return 2.0 * w_um * l_um * nx * copies
         if ml.startswith(("rhigh", "rppd", "rsil")):
             w_um = max(0.0, (_la_resolve(kv.get("w"), env, is_vacask) or 0.0) * 1e6)
             l_um = max(0.0, (_la_resolve(kv.get("l"), env, is_vacask) or 0.0) * 1e6)
             b_val = _la_resolve(kv.get("b"), env, is_vacask) or 0.0
-            return 2.0 * (w_um + 0.5) * l_um * (b_val + 1.0) * copies
+            return 2.0 * w_um * l_um * (b_val + 1.0) * copies
         if ml.startswith(("npn13g2", "pnp")):
             nx = _la_resolve(kv.get("nx"), env, is_vacask) or 1.0
-            return (40.0 + 20.0 * nx) * copies
+            return (60.0 + 30.0 * nx) * copies
         if ml in _LA_IHP_STDCELL:
             return _LA_IHP_STDCELL[ml] * copies
         if ml.startswith("sg13g2_") and not ml.startswith(
@@ -720,7 +753,31 @@ def _la_eval_subckt(pdk, subckts, is_vacask, name, mult, env, depth=0):
                     pos.append(tok)
             lead = inst[0].lower()
             if lead in ("r", "c", "l"):
-                total += _la_device_area(pdk, f"prim_{lead}", lead, kv, pos, cur_env, False) * mult
+                mod_cand = pos[-1].lower() if len(pos) >= 3 else ""
+                is_pdk_rcl = bool(
+                    mod_cand
+                    and _la_resolve(pos[-1], cur_env, False) is None
+                    and (
+                        mod_cand in subckts
+                        or mod_cand.startswith(("sky130_fd_pr__", "sg13_", "sg13g2_", "gf180", "ind_"))
+                        or mod_cand in (
+                            "rm1", "rm2", "rm3", "rm4", "tm6k", "tm9k", "tm11k", "tm30k", "nwell",
+                            "rhigh", "rppd", "rsil", "cap_cmim", "cap_rfcmim",
+                        )
+                        or "polyf" in mod_cand
+                        or "plus_" in mod_cand
+                    )
+                )
+                if is_pdk_rcl and mod_cand in subckts:
+                    cm = _la_resolve(kv.get("m"), cur_env, False)
+                    cmult = _la_resolve(kv.get("mult"), cur_env, False)
+                    c_copies = cm if cm is not None else (cmult if cmult is not None else 1.0)
+                    child_env = {k: (_la_resolve(v, cur_env, False) if _la_resolve(v, cur_env, False) is not None else v) for k, v in kv.items() if k not in ("m", "mult")}
+                    total += _la_eval_subckt(pdk, subckts, False, mod_cand, mult * c_copies, child_env, depth + 1)
+                elif is_pdk_rcl:
+                    total += _la_device_area(pdk, "pdk", mod_cand, kv, pos, cur_env, False) * mult
+                else:
+                    total += _la_device_area(pdk, f"prim_{lead}", lead, kv, pos, cur_env, False) * mult
             elif lead in ("x", "m", "q", "d"):
                 if not pos:
                     continue
@@ -734,10 +791,10 @@ def _la_eval_subckt(pdk, subckts, is_vacask, name, mult, env, depth=0):
                 else:
                     total += _la_device_area(pdk, "pdk", mod, kv, pos, cur_env, False) * mult
         else:
-            m = _re.match(r"^(\S+)\s*\([^)]*\)\s*(\S+)\s*(.*)$", ln)
+            m = _re.match(r"^(\S+?)\s*\([^)]*\)\s*([^\s(]+)\s*(.*)$", ln)
             if not m:
                 continue
-            mod, rest = m.group(2).lower(), m.group(3)
+            mod, rest = m.group(2).lower(), _la_strip_outer_parens(m.group(3))
             kv = {}
             for tok in _la_split_tokens(rest):
                 if "=" in tok:

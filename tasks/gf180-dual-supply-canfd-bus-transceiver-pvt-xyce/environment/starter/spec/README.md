@@ -40,7 +40,7 @@ All window evaluations include both endpoints by linear interpolation and use tr
   - **Local helper subcircuits (`X`)** defined in `/app/circuit.spi` (note: raw local Xyce decks do not natively scale `X` instances by `m=`, so expand parallel copies locally).
 - **Mandatory p-substrate ties to `vss`:** Every NMOS bulk `b`, PNP collector `c`, NPN substrate `s`, and poly-resistor `sub` must connect to `vss`.
 - **Self-contained netlist:** Submit only `.subckt` / `.ends` definitions in `/app/circuit.spi` using real PDK devices (no ideal passives/diodes, sources, behavioral models, `.include`/`.lib`/`.param`/`.model`/`.control`/`.ic`/`.nodeset`, or global ground `0`/`gnd` — route ground explicitly via `vss`).
-- **Layout area budget:** Estimated layout area ≤ 0.06 mm² per `canfd_bus_trx`.
+- **Layout area budget:** Estimated layout area ≤ 0.05 mm² per `canfd_bus_trx`.
 
 ## Container Simulation Setup
 
@@ -59,3 +59,8 @@ To run standalone Xyce `7.10.0` testbenches in the container (one analysis per d
 .options timeint reltol=0.0002
 .include "/app/circuit.spi"
 ```
+
+## Scoring
+
+- **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
+- **Performance-gated Power–Area (PA) score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.05 mm²`), partial credit is awarded when power or layout area exceeds budget: `PA = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

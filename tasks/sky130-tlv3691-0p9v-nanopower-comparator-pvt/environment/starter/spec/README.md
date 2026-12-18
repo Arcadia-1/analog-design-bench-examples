@@ -49,7 +49,7 @@ series source resistors. Capacitive transient load is **`CL = 15 pF`** on
 
 ## 4. Scored Electrical Requirements (8 Checks)
 
-Reward is strictly binary: **1** only when all 8 checks pass across all 45 PVT
+Strict pass (`reward = 1`) is binary: **1** only when all 8 checks pass across all 45 PVT
 corners and all 20 Monte Carlo runs with finite measurements, and **0**
 otherwise.
 
@@ -101,7 +101,7 @@ otherwise.
 
 - **Allowed Sky130 PDK devices**: Use standard Sky130 1.8 V MOSFETs (`sky130_fd_pr__nfet_01v8`, `sky130_fd_pr__pfet_01v8`, `sky130_fd_pr__nfet_01v8_lvt`, `sky130_fd_pr__pfet_01v8_lvt`, `sky130_fd_pr__pfet_01v8_hvt`), poly resistors (`sky130_fd_pr__res_high_po`, `sky130_fd_pr__res_xhigh_po`; `<= 14 MΩ` per unit), and MIM capacitors (`sky130_fd_pr__cap_mim_m3_1`, `sky130_fd_pr__cap_mim_m3_2`; `<= 10 pF` per element) within modeled PDK geometry bins. Omit explicit `ad`/`as`/`pd`/`ps` and `mult` on MOSFETs (specify `w`, `l`, `nf`, `m` only).
 - **Self-contained netlist contract**: Submit only `.subckt` / `.ends` definitions in `/app/circuit.spi` using real PDK devices (no ideal `R`/`C`/`L`, independent/controlled/behavioral sources, `.include`/`.lib`/`.param`/`.model`/`.control`/`.ic`/`.nodeset`, or global ground `0`/`gnd` — route ground explicitly via `vss`).
-- **Area budget**: Estimated layout area ≤ 0.01 mm².
+- **Area budget**: Estimated layout area ≤ 0.008 mm².
 - **Physical modeling note**: Evaluation models minimum xschem Sky130 MOS source/drain diffusion geometry (`0.29 µm` diffusion length) and mismatch multiplicity matching `m`.
 
 ## 7. Container Simulation Setup
@@ -109,3 +109,8 @@ otherwise.
 For agent-authored `ngspice` verification decks in the container:
 
 - **Simulator & `.spiceinit`:** Invoke `ngspice -b <deck.spi>` with `.lib "/opt/sky130/continuous/sky130.lib.spice" <corner>` (corners and `tt_mm` seeding in Section 3; `.spiceinit` settings are pre-installed in `/home/agent/.spiceinit` and `/app/.spiceinit`).
+
+## Scoring
+
+- **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
+- **Performance-gated Power–Area (PA) score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.008 mm²`), partial credit is awarded when power or layout area exceeds budget: `PA = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

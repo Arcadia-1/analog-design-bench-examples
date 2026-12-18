@@ -92,7 +92,7 @@ All grading decks instantiate `xdut` with `vss` bound to `0` and `options temp=<
   - **Resistors (`1 2 bn`):** `rppd`, `rhigh` (`w`, `l`, optional `b`, `m`), `rsil` (`w`, `l`, optional `m`); substrate `bn` connects to `vss`.
   - **MIM capacitor (`plus minus`):** `cap_cmim` (`w`, `l`, optional `m`).
 - **Self-contained netlist:** Submit only `subckt ... ends` definitions using real PDK devices (no ideal primitives, sources, behavioral elements, `include`/`load`/`model`/`parameters`/`control` directives, or global node `0` — route ground explicitly via `vss`).
-- **Layout area budget:** Estimated layout area ≤ 0.08 mm² across `fda`.
+- **Layout area budget:** Estimated layout area ≤ 0.06 mm² across `fda`.
 - **Mismatch Monte Carlo:** Evaluation includes process device mismatch Monte Carlo (Pelgrom mismatch); submit standard PDK device names cleanly without custom mismatch wrappers.
 
 ## Container Simulation Setup
@@ -113,3 +113,8 @@ model vsource vsource
 model vcvs vcvs
 include "/app/circuit.sim"
 ```
+
+## Scoring
+
+- **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
+- **Performance-gated Power–Area (PA) score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.06 mm²`), partial credit is awarded when power or layout area exceeds budget: `PA = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

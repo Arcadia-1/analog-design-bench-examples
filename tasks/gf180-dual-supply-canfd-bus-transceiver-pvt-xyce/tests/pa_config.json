@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "slot": 32,
   "id": "gf180-dual-supply-canfd-bus-transceiver-pvt-xyce",
-  "area_max_um2": 60000.0,
+  "area_max_um2": 50000.0,
   "area_hard_abort_mult": 10.0,
   "power_weight": 0.5,
   "area_weight": 0.5,

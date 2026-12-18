@@ -9,10 +9,10 @@ Read **[`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md)** before authoring
 
 | Task | PDK | Simulator | Domain | Highlights |
 | --- | --- | --- | --- | --- |
-| `sky130-tlv3691-0p9v-nanopower-comparator-pvt` | Sky130 | ngspice 47 | 0.9 V Nanopower Comparator | Pure PDK, `<= 0.01 mm²` layout area, `<= 1.2 µA` PVT power, static hysteresis + Pelgrom MC, structured `power_metrics.json`, 1 alt + 10 mutants |
-| `gf180-dual-supply-canfd-bus-transceiver-pvt-xyce` | GF180MCU | Xyce 7.10 | Dual-Supply CAN FD Transceiver | Pure PDK, 5 Mb/s CAN FD + wake filter + fault recovery, `<= 0.06 mm²` layout area, structured `power_metrics.json`, 1 alt + 13 mutants |
-| `ihp-sg13g2-ths4521-lowpower-wideband-fda-pvt-vacask` | IHP SG13G2 | VACASK 0.3.4 | Low-Power Wideband FDA | Pure PDK VACASK `.sim`, NRI/RRO + continuous-time VOCM + power-down, HBT/MOS SOA, `<= 0.08 mm²` layout area, structured `power_metrics.json`, 1 alt + 10 mutants |
-| `ihp-sg13g2-sar-adc-7bit-300msps-pvt-mc` | IHP SG13G2 | ngspice 46 | 300 MS/s 7-bit SAR ADC | Pure PDK + 84-cell `sg13g2_*` standard-cell area model (`<= 0.003 mm²`), coherent FFT ENOB/SFDR + Pelgrom MC, structured `power_metrics.json`, 1 alt + 9 mutants |
+| `sky130-tlv3691-0p9v-nanopower-comparator-pvt` | Sky130 | ngspice 47 | 0.9 V Nanopower Comparator | Pure PDK, `<= 0.008 mm²` layout area (`3×` MOS / `2×` R&C), `<= 150 nA` PVT quiescent power, static hysteresis + Pelgrom MC, structured `power_metrics.json`, 1 alt + 10 mutants |
+| `gf180-dual-supply-canfd-bus-transceiver-pvt-xyce` | GF180MCU | Xyce 7.10 | Dual-Supply CAN FD Transceiver | Pure PDK, 5 Mb/s CAN FD + wake filter + fault recovery, `<= 0.05 mm²` layout area, `<= 260 mW` power, structured `power_metrics.json`, 1 alt + 13 mutants |
+| `ihp-sg13g2-ths4521-lowpower-wideband-fda-pvt-vacask` | IHP SG13G2 | VACASK 0.3.4 | Low-Power Wideband FDA | Pure PDK VACASK `.sim`, NRI/RRO + continuous-time VOCM + power-down, HBT/MOS SOA, `<= 0.06 mm²` layout area, `<= 1.6 mA` PVT power, structured `power_metrics.json`, 1 alt + 10 mutants |
+| `ihp-sg13g2-sar-adc-7bit-300msps-pvt-mc` | IHP SG13G2 | ngspice 46 | 300 MS/s 7-bit SAR ADC | Pure PDK + 84-cell `sg13g2_*` standard-cell area model (`<= 0.002 mm²`), `<= 2.1 mW` power, coherent FFT ENOB/SFDR + Pelgrom MC, structured `power_metrics.json`, 1 alt + 9 mutants |
 
 ## Package Layout
 
@@ -24,11 +24,11 @@ tasks/<pdk>-<circuit>-<scope>[-xyce|-vacask]/
 │   ├── Dockerfile                   # offline, user `agent` (uid 1000), no apt-get / git init
 │   └── starter/
 │       ├── circuit.{spi,sim}        # empty top-level .subckt skeleton
-│       └── spec/README.md           # title-free self-contained spec, fixtures, PDK paths & area/power budgets (zero public .py scripts)
+│       └── spec/README.md           # title-free self-contained spec, fixtures, PDK paths, area/power budgets & Scoring section (zero public .py scripts)
 ├── solution/                        # reference circuit + solve.sh (scores reward=1, pa_score=1.0)
-└── tests/                           # independent verifier Dockerfile, 3300 s test.sh (with PA scorer),
+└── tests/                           # independent verifier Dockerfile, 3300 s test.sh (with PA + efficiency scorer),
                                      # pa_config.json, hidden check_circuit.py, verify.py (emits power_metrics.json),
-                                     # hidden benches/, >=1 alts/ (score 1.0), 9–13 mutants/ (score 0.0)
+                                     # hidden benches/, optional alts/ (0–1 alt, score 1.0), 5–13 mutants/ (score 0.0)
 ```
 
 ## Pinned Simulator Base Images
