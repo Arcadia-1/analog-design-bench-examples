@@ -54,7 +54,7 @@ Every record must additionally satisfy:
 
 - **Allowed IHP SG13G2 devices:** Use standard IHP SG13G2 1.2 V LV MOS (`sg13_lv_nmos`, `sg13_lv_pmos`), MIM capacitors (`cap_cmim`), `sg13g2_*` standard cells (from `$IHP_PDK_ROOT/libs.ref/sg13g2_stdcell/spice/sg13g2_stdcell.spice`), local helper subcircuits, and plain numeric `C` elements to model custom metal-finger MOM unit capacitors in the CDAC.
 - **Self-contained netlist:** Submit only `.subckt` / `.ends` definitions in `/app/circuit.spi` using real PDK devices and MOM `C` elements (no ideal sources, behavioral models, `.include`/`.lib`/`.param`/`.model`/`.control`/`.ic`/`.nodeset`, or global ground `0`/`gnd` — route ground explicitly via `VSS`).
-- **Layout area budget:** Estimated layout area ≤ 0.003 mm² across `sar_adc`.
+- **Layout area budget:** Estimated layout area ≤ 0.002 mm² across `sar_adc`.
 - **Mismatch Monte Carlo:** Evaluation includes process device mismatch Monte Carlo (Pelgrom mismatch on MOSFETs and `cap_cmim`; MOM `C` elements remain nominal); submit standard PDK device names cleanly without custom mismatch wrappers.
 
 ## Container Simulation Setup
@@ -73,3 +73,8 @@ PDK model headers (`cornerDIO.lib` is required for `sg13g2_stdcell.spice` antenn
 .lib /opt/ihp/pdk/ihp-sg13g2/libs.tech/ngspice/models/cornerDIO.lib <dio_tt|dio_ss|dio_ff>
 .include /opt/ihp/pdk/ihp-sg13g2/libs.ref/sg13g2_stdcell/spice/sg13g2_stdcell.spice
 ```
+
+## Scoring
+
+- **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
+- **Performance-gated Power–Area (PA) score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.002 mm²`), partial credit is awarded when power or layout area exceeds budget: `PA = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

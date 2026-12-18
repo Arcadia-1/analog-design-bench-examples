@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "slot": 47,
   "id": "sky130-tlv3691-0p9v-nanopower-comparator-pvt",
-  "area_max_um2": 10000.0,
+  "area_max_um2": 8000.0,
   "area_hard_abort_mult": 10.0,
   "power_weight": 0.5,
   "area_weight": 0.5,

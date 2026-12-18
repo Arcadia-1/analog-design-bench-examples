@@ -579,13 +579,20 @@ def _pa_apply_post_score(vdir, cfg_path):
 
         area_um2 = None
         area_runaway = False
-        if area_status is not None:
+        if area_status is None:
+            area_runaway = True
+        else:
             raw_a = area_status.get("area_um2")
             if isinstance(raw_a, (int, float)) and not isinstance(raw_a, bool) and math.isfinite(raw_a):
                 area_um2 = float(raw_a)
             area_runaway = bool(area_status.get("runaway", False)) or (
                 area_um2 is None or area_um2 <= 0.0 or area_um2 > abort_mult * a_max * (1.0 + 1e-9)
             )
+        area_exceeded = (
+            area_um2 is not None
+            and math.isfinite(area_um2)
+            and area_um2 > a_max * (1.0 + 1e-9)
+        )
 
         pm = _pa_load_power_metrics(vdir, cache)
         pm_by_check = {}
@@ -695,7 +702,7 @@ def _pa_apply_post_score(vdir, cfg_path):
                         continue
                     perf_ok = False
                     break
-                if perf_ok and not failed_p and not failed_a:
+                if perf_ok and not failed_p and not failed_a and not area_exceeded:
                     perf_ok = False
 
             if perf_ok:
@@ -735,10 +742,8 @@ def _pa_apply_post_score(vdir, cfg_path):
                 if area_um2 is not None:
                     area_score = min(1.0, a_max / area_um2) if (0.0 < area_um2 <= abort_mult * a_max * (1.0 + 1e-9)) else 0.0
                     area_passed = (area_um2 <= a_max * (1.0 + 1e-9)) and not failed_a
-                elif failed_a:
-                    area_score, area_passed = 0.0, False
                 else:
-                    area_score, area_passed = 1.0, True
+                    area_score, area_passed = 0.0, False
 
                 pa_score = round(w_p * power_score + w_a * area_score, 6)
                 power_score = round(power_score, 6)

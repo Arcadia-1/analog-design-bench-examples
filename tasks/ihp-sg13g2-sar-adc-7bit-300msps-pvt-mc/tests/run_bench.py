@@ -15,6 +15,7 @@ import concurrent.futures as cf
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
