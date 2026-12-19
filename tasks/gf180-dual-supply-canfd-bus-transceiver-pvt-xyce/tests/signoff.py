@@ -16,8 +16,6 @@ from pathlib import Path
 import check_circuit as cc
 import ratings as m
 
-SIMULATOR = "xyce"
-EXT = ".cir"
 XYCE = os.environ.get("XYCE", "Xyce")
 DC_RETRIES = (
     ".options nonlin searchmethod=2 maxstep=500",

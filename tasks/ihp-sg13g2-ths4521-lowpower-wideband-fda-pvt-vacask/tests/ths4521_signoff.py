@@ -507,6 +507,27 @@ def _bw_peak(freq, h):
     return g0, bw, peak
 
 
+def _bw_flatness(freq, h, tol_db=0.1):
+    """Highest frequency up to which |gain(f) - gain(f0)| stays within tol_db (0.1-dB flatness BW)."""
+    mag = np.abs(h)
+    if not len(freq) or not np.all(np.isfinite(mag)):
+        return float("nan")
+    db = 20.0 * np.log10(np.maximum(mag, 1e-30))
+    g0 = float(db[0])
+    outside = np.where(np.abs(db - g0) > tol_db)[0]
+    if len(outside) == 0:
+        return float(freq[-1])
+    i = int(outside[0])
+    if i == 0:
+        return float(freq[0])
+    boundary = g0 + tol_db if db[i] > g0 else g0 - tol_db
+    denom = db[i] - db[i - 1]
+    if abs(denom) > 1e-15:
+        frac = max(0.0, min(1.0, (boundary - db[i - 1]) / denom))
+        return float(freq[i - 1] * ((freq[i] / freq[i - 1]) ** frac))
+    return float(freq[i])
+
+
 def _settling_time(t, v, target_v, t_start, t_end, band_v):
     """Time after `t_start` until |v - target_v| stays <= `band_v` through `t_end`."""
     ts, vs = _window(t, v, t_start, t_end)
@@ -670,6 +691,7 @@ def cl_metrics(plots, default_vdd=3.3, default_temp=27.0):
             # Ideal G=1 SE-to-diff transfer from vsin (with RS=50, RGp=1k, RGn=1.05k, RF=1k) is 1000/1050.
             g_norm = vod_s / CL_GAIN_RATIO
             g0, bw_cl, pk_cl = _bw_peak(f_s, g_norm)
+            bw_0p1db = _bw_flatness(f_s, g_norm, 0.1)
             i100k = int(np.argmin(np.abs(f_s - 100e3)))
             i1m = int(np.argmin(np.abs(f_s - 1e6)))
             bal100k = float(20.0 * math.log10(max(abs(vcm_s[i100k]) / max(abs(vod_s[i100k]), 1e-30), 1e-30)))
@@ -677,6 +699,7 @@ def cl_metrics(plots, default_vdd=3.3, default_temp=27.0):
             rec = ensure((float(v_val), float(t_val)))
             rec["gcl_db"] = g0
             rec["bw_cl_hz"] = bw_cl
+            rec["bw_0p1db_hz"] = bw_0p1db
             rec["pk_cl_db"] = pk_cl
             rec["bal_100k_db"] = bal100k
             rec["bal_1m_db"] = bal1m

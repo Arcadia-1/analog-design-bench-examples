@@ -20,7 +20,7 @@ OUTPUT = Path(os.environ.get("VERIFIER_LOG_DIR", "/logs/verifier"))
 ENOB_MIN_NOMINAL = 6.90    # 256-point nominal (-0.5 dBFS, seed=0, IEEE Std 1241)
 ENOB_MIN_MISMATCH = 6.80   # 128-point Pelgrom mismatch (-1.0 dBFS, seed>0, IEEE Std 1241)
 SFDR_MIN_DB = 50.0         # 256-point nominal SFDR
-POWER_MAX_W = 2100e-6      # 2100 uW max(P_kept, P_full) across VDD + 50-ohm sources
+POWER_MAX_W = 2000e-6      # 2 mW (2000 uW) max(P_kept, P_full) across VDD + 50-ohm sources
 FS_VPP_MIN = 2.80
 FS_VPP_MAX = 3.15
 POLARITY_CORR_MIN = 0.99
@@ -295,8 +295,8 @@ def evaluate_rubric(
 
 
 def build_power_metrics(rules_ok: bool, results: dict[str, dict] | None) -> dict:
-    """Build schema v1.0 power_metrics.json with unrounded power across all 4 SAR ADC records."""
-    lim_uw = float(POWER_MAX_W * 1e6)
+    """Build schema v1.0 power_metrics.json with unrounded power (mW) across all 4 SAR ADC records."""
+    lim_mw = float(POWER_MAX_W * 1e3)
     pm_checks: list[dict] = []
     vals: list[float] = []
     for key, *_ in RECORDS:
@@ -308,7 +308,7 @@ def build_power_metrics(rules_ok: bool, results: dict[str, dict] | None) -> dict
             passed = False
         else:
             pw_w = float(r["power_w"])
-            measured = pw_w * 1e6
+            measured = pw_w * 1e3
             non_power = measured < 0.0
             passed = (not non_power) and (pw_w <= POWER_MAX_W)
             vals.append(measured)
@@ -316,10 +316,10 @@ def build_power_metrics(rules_ok: bool, results: dict[str, dict] | None) -> dict
             "check": chk_name,
             "subcheck": key,
             "measured": measured,
-            "limit": lim_uw,
+            "limit": lim_mw,
             "mode": "lower_ratio",
             "ceiling": None,
-            "unit": "uW",
+            "unit": "mW",
             "passed": bool(passed),
             "worst_case": key,
             "non_power_failure": bool(non_power),
@@ -327,7 +327,7 @@ def build_power_metrics(rules_ok: bool, results: dict[str, dict] | None) -> dict
     return {
         "schema_version": "1.0",
         "primary_power_value": max(vals) if vals else None,
-        "primary_power_unit": "uW",
+        "primary_power_unit": "mW",
         "checks": pm_checks,
     }
 

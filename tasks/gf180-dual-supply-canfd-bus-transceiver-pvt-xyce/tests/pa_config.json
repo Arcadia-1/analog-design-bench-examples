@@ -9,13 +9,8 @@
   "power": {
     "key": "node_power_mw",
     "mode": "lower_ratio",
-    "limit": 260.0,
-    "unit": "mW",
-    "extract": {
-      "source": "report_runs",
-      "field": "power_mw",
-      "agg": "max"
-    }
+    "limit": 250.0,
+    "unit": "mW"
   },
   "power_checks": [
     "active_node_power"

@@ -41,19 +41,36 @@ Mandatory `signoff_rules` SOA and junction limits (`1 mV` numerical tolerance ac
 - `npn13G2v`: `(|Vbe|, |Vbc|, |Vce|) <= (1.6 V, 7.0 V, 2.2 V)` (DC & transient; no `1.10x` allowance).
 - MOS source-bulk, drain-bulk, and PMOS n-well-to-substrate (`v(0) - v(b)`) pn-junction forward bias: `<= 0.40 V` at every DC operating point and every transient time step with `t >= 250 ns`.
 
+### AC Performance
+
 | # | Check | Nominal (`tt / 3.3 V / 27 °C`) | Full Declared PVT Grid |
 |---|---|---|---|
-| 1 | `open_loop_gain_nri` | Mid-CM `A_OL >= 85 dB`, NRI (`Vcm_in = 0 V`) `A_OL >= 80 dB`, non-inverting polarity (`-140° <= ph(100 kHz) <= -40°`) | Mid-CM `A_OL >= 78 dB`, NRI `A_OL >= 72 dB`, non-inverting polarity (45 PVT) |
-| 2 | `gbw_and_stability` | Mid-CM & NRI: `UGB >= 110 MHz`, `PM >= 50°`, `HFP (2*UGB..2 GHz) <= -3 dB` | Mid-CM & NRI: `UGB >= 70 MHz`, `PM >= 45°`, `HFP <= -3 dB` (45 PVT) |
-| 3 | `closed_loop_bw_balance` | `G = 1` SE-to-diff: `\|G_CL(10 kHz)\| <= 0.15 dB`, `BW_CL >= 95 MHz`, peaking `<= 2.5 dB`, output balance `<= -50 dB` (`100 kHz`) & `<= -40 dB` (`1 MHz`) | `\|G_CL\| <= 0.15 dB`, `BW_CL >= 55 MHz`, peaking `<= 3.0 dB`, output balance `<= -42 dB` (`100 kHz`) & `<= -32 dB` (`1 MHz`) with `2.1 pF / 1.9 pF` load asymmetry (45 PVT) |
-| 4 | `vocm_tracking_cmfb` | DC tracking `\|Vocm_out - V_vocm_src\| <= 10 mV` (`1.0 V`, `VDD/2`, `VDD - 1.0 V`); AC `BW_vocm >= 18 MHz`, peaking `<= 2.5 dB`, `\|H_cm(10 kHz)\| <= 0.30 dB` (`2 pF` & `5 pF/side`) | DC tracking `<= 15 mV`; AC `BW_vocm >= 12 MHz`, peaking `<= 3.0 dB`, `\|H_cm(10 kHz)\| <= 0.40 dB` at both `2 pF` and `5 pF/side` (45 PVT) |
-| 5 | `cmrr_psrr` | At `10 kHz`, off-zero `Vod = +1.0 V`: `CMRR_dm >= 80 dB`, `CMRR_cm <= -55 dB`, `PSRR_dm >= 80 dB`, `PSRR_cm <= -40 dB` | `CMRR_dm >= 70 dB`, `CMRR_cm <= -45 dB`, `PSRR_dm >= 65 dB`, `PSRR_cm <= -32 dB` (45 PVT) |
-| 6 | `rro_swing_and_noise` | RRO linear `1 kOhm` swing headroom `2*VDD - swing <= 1.00 V`; input-referred diff noise `v_n(100 kHz) <= 8.0 nV/rtHz` | `2*VDD - swing <= 1.10 V` (`>= 5.5 Vppd` at `3.3 V`, `>= 4.3 Vppd` at `2.7 V`); `v_n(100 kHz) <= 12.0 nV/rtHz` (45 PVT) |
-| 7 | `harmonic_distortion` | SE-to-diff `G = 1`, `2.0 Vppd` at `250 kHz` into `1 kOhm \|\| 2 pF/side`: `V_fund >= 0.94 Vpk`, `HD2 <= -75 dBc`, `HD3 <= -62 dBc`, `THD <= -60 dBc` | `V_fund >= 0.94 Vpk`, `HD2 <= -70 dBc`, `HD3 <= -55 dBc`, `THD <= -54 dBc` (9 PVT extremes) |
-| 8 | `slew_and_settling` | Cold-start from `0 V` (all pins) `<= 2.0 us` + OP consistency (`dIQ <= 5% + 10 uA`, `dVod/dVcm <= 5 mV`); `2.0 V` diff step `20–80%` `SR >= 150 V/us`, `0.1%` (`±2 mV`) settle `<= 120 ns`; `±0.30 V` `vocm` step (`±10 mV`) settle `<= 150 ns` | Cold-start `<= 2.0 us` + OP consistency; `SR >= 100 V/us`, `0.1%` diff settle `<= 200 ns` (`\|err_end\| <= 2 mV`); `vocm` step `<= 250 ns` (`\|err_end\| <= 10 mV`) (9 PVT extremes) |
-| 9 | `power_down_and_wakeup` | DC `pd = 0 V` & `0.7 V`: `I_SD <= 10 uA`; DC `pd = 0.7 V`: `S21_off(100 kHz) <= -40 dB`; `pd = 2.1 V`: `A_OL >= 85 dB`; tran `ON -> OFF (0.7 V) -> ON (2.1 V)`: `I_SD <= 15 uA`, high-Z passive divider `0.15 V <= \|Vod_sd\| <= 0.30 V`, `t_wake <= 1.0 us` (`Vod` & `Vocm` within `±10 mV`) | DC `I_SD <= 20 uA`, `S21_off <= -40 dB`, `pd = 2.1 V` `A_OL >= 78 dB` (45 PVT); tran `I_SD <= 25 uA`, `0.15 V <= \|Vod_sd\| <= 0.35 V`, `t_wake <= 1.5 us` (9 PVT extremes) |
-| 10 | `power_and_pin_currents` | Active `I_Q` `> 0` and `<= 1250 µA`; `0 < I_DD,thd <= 2.5 mA`; `I_DD,tran` avg (`0..2.15 us` cold-start, active stepping, wake-up) `<= 3.0 mA` (active stepping & wake-up avg also `> 0`), post-startup peak (`2.15..9.25 us`) `<= 8.0 mA`; DC pins `\|I_inp\|, \|I_inm\|, \|I_vocm\|, \|I_pd\| <= 1.0 uA`; tran avg `\|I_vocm\|, \|I_pd\| <= 5.0 uA`, `\|I_inp\|, \|I_inm\| <= 20.0 uA` | Active `I_Q` `> 0` and `<= 1600 µA` across all active mid/NRI/en21/VOCM OP points (45 PVT); `0 < I_DD,thd <= 3.2 mA`; `I_DD,tran` avg `<= 3.8 mA` (stepping & wake-up `> 0`), post-startup peak `<= 10.0 mA`; same pin-current limits across all runs |
-| 11 | `mismatch_mc` | `12` TT Pelgrom mismatch dies (`tt`, `3.3 V`, `27 °C`): input-referred `\|Vos\| <= 25 mV`, `\|VOCM_err\| <= 35 mV`, `10 kHz` `CMRR >= 45 dB`, zero SOA violations | — |
+| 1 | `closed_loop_bw_balance` | `G = 1` SE-to-diff: `\|G_CL(10 kHz)\| <= 0.15 dB`, `BW_CL >= 95 MHz`, `BW_0.1dB >= 12 MHz`, peaking `<= 2.5 dB`, output balance `<= -50 dB` (`100 kHz`) & `<= -40 dB` (`1 MHz`) | `\|G_CL\| <= 0.15 dB`, `BW_CL >= 55 MHz`, `BW_0.1dB >= 6 MHz`, peaking `<= 3.0 dB`, output balance `<= -42 dB` (`100 kHz`) & `<= -32 dB` (`1 MHz`) with `2.1 pF / 1.9 pF` load asymmetry (45 PVT) |
+| 2 | `harmonic_distortion` | SE-to-diff `G = 1`, `2.0 Vppd` at `250 kHz` into `1 kOhm \|\| 2 pF/side`: `V_fund >= 0.94 Vpk`, `HD2 <= -75 dBc`, `HD3 <= -62 dBc`, `THD <= -60 dBc` | `V_fund >= 0.94 Vpk`, `HD2 <= -70 dBc`, `HD3 <= -55 dBc`, `THD <= -54 dBc` (9 PVT extremes) |
+| 3 | `slew_and_settling` | Cold-start from `0 V` (all pins) `<= 2.0 us` + OP consistency (`dIQ <= 5% + 10 uA`, `dVod/dVcm <= 5 mV`); `2.0 V` diff step `20–80%` `SR >= 150 V/us`, `0.1%` (`±2 mV`) settle `<= 120 ns`; `±0.30 V` `vocm` step (`±10 mV`) settle `<= 150 ns` | Cold-start `<= 2.0 us` + OP consistency; `SR >= 100 V/us`, `0.1%` diff settle `<= 200 ns` (`\|err_end\| <= 2 mV`); `vocm` step `<= 250 ns` (`\|err_end\| <= 10 mV`) (9 PVT extremes) |
+| 4 | `gbw_and_stability` | Mid-CM & NRI: `UGB >= 110 MHz`, `PM >= 50°`, `HFP (2*UGB..2 GHz) <= -3 dB` | Mid-CM & NRI: `UGB >= 70 MHz`, `PM >= 45°`, `HFP <= -3 dB` (45 PVT) |
+
+### DC Performance
+
+| # | Check | Nominal (`tt / 3.3 V / 27 °C`) | Full Declared PVT Grid |
+|---|---|---|---|
+| 5 | `open_loop_gain_nri` | Mid-CM `A_OL >= 85 dB`, NRI (`Vcm_in = 0 V`) `A_OL >= 80 dB`, non-inverting polarity (`-140° <= ph(100 kHz) <= -40°`) | Mid-CM `A_OL >= 78 dB`, NRI `A_OL >= 72 dB`, non-inverting polarity (45 PVT) |
+| 6 | `mismatch_mc` | `12` TT Pelgrom mismatch dies (`tt`, `3.3 V`, `27 °C`): input-referred `\|Vos\| <= 25 mV`, `\|VOCM_err\| <= 35 mV`, `10 kHz` `CMRR >= 45 dB`, zero SOA violations | — |
+
+### Input, Output & VOCM Characteristics
+
+| # | Check | Nominal (`tt / 3.3 V / 27 °C`) | Full Declared PVT Grid |
+|---|---|---|---|
+| 7 | `cmrr_psrr` | At `10 kHz`, off-zero `Vod = +1.0 V`: `CMRR_dm >= 80 dB`, `CMRR_cm <= -55 dB`, `PSRR_dm >= 80 dB`, `PSRR_cm <= -40 dB` | `CMRR_dm >= 70 dB`, `CMRR_cm <= -45 dB`, `PSRR_dm >= 65 dB`, `PSRR_cm <= -32 dB` (45 PVT) |
+| 8 | `rro_swing_and_noise` | RRO linear `1 kOhm` swing headroom `2*VDD - swing <= 1.00 V`; input-referred diff noise `v_n(100 kHz) <= 8.0 nV/rtHz` | `2*VDD - swing <= 1.10 V` (`>= 5.5 Vppd` at `3.3 V`, `>= 4.3 Vppd` at `2.7 V`); `v_n(100 kHz) <= 12.0 nV/rtHz` (45 PVT) |
+| 9 | `vocm_tracking_cmfb` | DC tracking `\|Vocm_out - V_vocm_src\| <= 10 mV` (`1.0 V`, `VDD/2`, `VDD - 1.0 V`); AC `BW_vocm >= 18 MHz`, peaking `<= 2.5 dB`, `\|H_cm(10 kHz)\| <= 0.30 dB` (`2 pF` & `5 pF/side`) | DC tracking `<= 15 mV`; AC `BW_vocm >= 12 MHz`, peaking `<= 3.0 dB`, `\|H_cm(10 kHz)\| <= 0.40 dB` at both `2 pF` and `5 pF/side` (45 PVT) |
+
+### Power Supply & Shutdown
+
+| # | Check | Nominal (`tt / 3.3 V / 27 °C`) | Full Declared PVT Grid |
+|---|---|---|---|
+| 10 | `power_down_and_wakeup` | DC `pd = 0 V` & `0.7 V`: `I_SD <= 10 uA`; DC `pd = 0.7 V`: `S21_off(100 kHz) <= -40 dB`; `pd = 2.1 V`: `A_OL >= 85 dB`; tran `ON -> OFF (0.7 V) -> ON (2.1 V)`: `I_SD <= 15 uA`, high-Z passive divider `0.15 V <= \|Vod_sd\| <= 0.30 V`, `t_wake <= 1.0 us` (`Vod` & `Vocm` within `±10 mV`) | DC `I_SD <= 20 uA`, `S21_off <= -40 dB`, `pd = 2.1 V` `A_OL >= 78 dB` (45 PVT); tran `I_SD <= 25 uA`, `0.15 V <= \|Vod_sd\| <= 0.35 V`, `t_wake <= 1.5 us` (9 PVT extremes) |
+| 11 | `power_and_pin_currents` | Active `I_Q` `> 0` and `<= 1250 µA`; `0 < I_DD,thd <= 2.5 mA`; `I_DD,tran` avg (`0..2.15 us` cold-start, active stepping, wake-up) `<= 3.0 mA` (active stepping & wake-up avg also `> 0`), post-startup peak (`2.15..9.25 us`) `<= 8.0 mA`; DC pins `\|I_inp\|, \|I_inm\|, \|I_vocm\|, \|I_pd\| <= 1.0 uA`; tran avg `\|I_vocm\|, \|I_pd\| <= 5.0 uA`, `\|I_inp\|, \|I_inm\| <= 20.0 uA` | Active `I_Q` `> 0` and `<= 1600 µA` across all active mid/NRI/en21/VOCM OP points (45 PVT); `0 < I_DD,thd <= 3.0 mA`; `I_DD,tran` avg `<= 3.0 mA` (stepping & wake-up `> 0`), post-startup peak `<= 10.0 mA`; same pin-current limits across all runs |
 
 ## Measurement Definitions
 
@@ -67,7 +84,7 @@ All grading decks instantiate `xdut` with `vss` bound to `0` and `options temp=<
   - DC shutdown at `vpd = 0 V` and `0.7 V` via `1 kOhm` (`I_SD`, plus `100 kHz` feedthrough `S21_off = 20*log10(|v(outp) - v(outn)|)` for `vdm mag=1` at `vpd = 0.7 V`), active logic-high threshold at `vpd = 2.1 V` via `1 kOhm` (`A_OL` at `10 Hz`), and all pin currents.
 - **Closed-loop, VOCM, CMRR/PSRR & RRO swing benches (`tb_cl` / `tb_rro`)**:
   - SE-to-diff `G = 1` network: `vcm_s (cmin 0) dc=VDD/2`; `vdm_dc (dm_n 0) dc=vd_abs` drives `edp (inps cmin dm_n 0) gain=0.5` and `edn (inms cmin dm_n 0) gain=-0.5`; `vsin (sin_s inps) dc=0 mag=1` -> `rsin (sin_s srcp) r=50` -> `rgp (srcp inp_s) r=1k` (`vmp = 0 -> inp`); `rgn (inms inm_s) r=1050` (`vmn = 0 -> inm`); `rfp (outn inp_s) r=1k`, `rfn (outp inm_s) r=1k`; `rl = 1 kOhm` (`outp`–`outn`); `vvocm = VDD/2` via `1 kOhm`; `vpd = VDD` via `1 kOhm`.
-  - Closed-loop AC (`10 kHz .. 1 GHz`, `18 pts/dec`): asymmetric capacitive load `clp = 2.1 pF`, `cln = 1.9 pF`; `G_CL(f) = (v(outp) - v(outn)) / (1000/1050)` measures `|G_CL(10 kHz)|`, `-3 dB` `BW_CL`, peaking, and output balance `20*log10(|Vout_cm / Vout_diff|)` at `100 kHz` and `1 MHz`.
+  - Closed-loop AC (`10 kHz .. 1 GHz`, `30 pts/dec`): asymmetric capacitive load `clp = 2.1 pF`, `cln = 1.9 pF`; `G_CL(f) = (v(outp) - v(outn)) / (1000/1050)` measures `|G_CL(10 kHz)|`, `-3 dB` `BW_CL`, `±0.1 dB` gain flatness bandwidth `BW_0.1dB` (first frequency where `|G_CL(f) - G_CL(10 kHz)|` exceeds `0.1 dB`, log-frequency interpolated), peaking, and output balance `20*log10(|Vout_cm / Vout_diff|)` at `100 kHz` and `1 MHz`.
   - VOCM AC (`10 kHz .. 500 MHz`, `18 pts/dec`): `vsin mag=0`, `vvocm mag=1` (before `1 kOhm`), `H_cm(f) = 0.5*(v(outp) + v(outn))` evaluated at symmetric `clp = cln = 2 pF` and `5 pF/side` for `|H_cm(10 kHz)|`, `BW_vocm`, and peaking.
   - VOCM DC sweep (`vocm_s in {1.0 V, VDD/2, VDD - 1.0 V}`, `clp = cln = 2 pF`): DC `vocm` tracking against pre-`1 kOhm` `vocm_s`; quiescent `I_Q` subtracts external feedback network current `max(0, (outp - cmin)/2050) + max(0, (outn - cmin)/2050)` from `-I(VDD)`.
   - CMRR & PSRR (`clp = cln = 2 pF` at `10 kHz`): `vd_abs` swept `0 .. 1.05 V` (`10` linear points, evaluated at `vd_abs = 1.05 V` where `Vod ≈ +1.0 V`); for `vcm_s mag=1` (CMRR) and `vdd mag=1` (PSRR), `*_dm = -20*log10(|v(outp) - v(outn)|)` and `*_cm = +20*log10(|0.5*(v(outp) + v(outn))|)`.
@@ -117,4 +134,4 @@ include "/app/circuit.sim"
 ## Scoring
 
 - **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
-- **Performance-gated Power–Area (PA) score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.06 mm²`), partial credit is awarded when power or layout area exceeds budget: `PA = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.
+- **Performance-gated PPA Score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.06 mm²`), partial credit is awarded when power or layout area exceeds budget: `PPA Score = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

@@ -41,7 +41,6 @@ KCL_MAX_A = 5.0e-6
 BITS = [f"D{b}" for b in range(6, -1, -1)]
 POWER_SOURCES = ["VDD", "Vclk", "Vrst", "Vst", "Vinp", "Vinn"]
 POWER_NODES = ["vdd", "clk_src", "rst_src", "st_src", "vinp_src", "vinn_src"]
-ALL_SOURCES = POWER_SOURCES + ["Vvss"]
 CAP_SECTION = {"tt": "cap_typ", "ss": "cap_wcs", "ff": "cap_bcs"}
 DEFAULT_TEMP = {"tt": 27.0, "ss": 85.0, "ff": -40.0}
 

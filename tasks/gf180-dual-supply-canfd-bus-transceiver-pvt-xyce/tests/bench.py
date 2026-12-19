@@ -209,7 +209,7 @@ HYST_MIN_V = 0.08                 # >= 80 mV (was 40 mV; ref min = 158.1 mV)
 HYST_MAX_V = 0.28                 # <= 280 mV (was 330 mV)
 FAULT_CURRENT_MAX_MA = 150.0      # <= 150 mA (was 200 mA; ref = 121.0 mA)
 STANDBY_CURRENT_MAX_UA = 550.0    # <= 550 uA (was 750 uA; ref = 452.2 uA)
-NODE_POWER_MAX_MW = 260.0         # <= 260 mW (was 320 mW; ref = 229.3 mW)
+NODE_POWER_MAX_MW = 250.0         # <= 250 mW (was 260 mW; ref = 229.3 mW)
 
 # 30 atomic fine-grained checks summing to 100.0 points.
 # Each entry is (check_id, weight, core_gated).
@@ -530,7 +530,7 @@ def grade(path, case):
                 row[f"dead{i}"] = 1e6 * abs(np.interp(ts, time, amps(mode.split("_")[0]))).max()
                 row[f"error{i}"] = np.max(abs(np.interp(ts, time, d) - expected))
                 r.limits("unpowered_bus_leakage", row, **{f"leak{i}": (None, 20)})
-                r.limits("unpowered_rail_current", row, **{f"dead{i}": (None, 36)})
+                r.limits("unpowered_rail_current", row, **{f"dead{i}": (None, 30)})
                 r.limits(
                     "unpowered_bus_perturbation", row, **{f"error{i}": (None, 0.002)}
                 )

@@ -48,7 +48,7 @@ Hidden grading evaluates four representative records using unpublished input pha
 Every record must additionally satisfy:
 - Pre-start `done` silence, periodic `3.333 ns +- 0.20 ns` conversion timing, valid CMOS output levels, non-inverting code polarity (Pearson correlation `>= 0.99` on `tt_low`), and full-pin KCL (`<= 5.0 uA`).
 - Effective differential full scale `fs_vpp` within `[2.80, 3.15] Vpp`.
-- Metered total power `max(P_kept, P_full) <= 2100 uW`.
+- Metered total power `max(P_kept, P_full) <= 2 mW` (`2000 uW`).
 
 ## Design Rules & PDK Scope
 
@@ -77,4 +77,4 @@ PDK model headers (`cornerDIO.lib` is required for `sg13g2_stdcell.spice` antenn
 ## Scoring
 
 - **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
-- **Performance-gated Power–Area (PA) score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.002 mm²`), partial credit is awarded when power or layout area exceeds budget: `PA = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.
+- **Performance-gated PPA Score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.002 mm²`), partial credit is awarded when power or layout area exceeds budget: `PPA Score = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

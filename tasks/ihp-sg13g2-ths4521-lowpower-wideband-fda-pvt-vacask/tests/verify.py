@@ -34,6 +34,8 @@ HFP_MAX_DB = -3.0
 GCL_ERR_MAX_DB = 0.15
 BW_CL_NOM_MIN_HZ = 95e6
 BW_CL_PVT_MIN_HZ = 55e6
+BW_0P1DB_NOM_MIN_HZ = 12e6    # +/-0.1 dB gain flatness BW, nominal
+BW_0P1DB_PVT_MIN_HZ = 6e6     # +/-0.1 dB gain flatness BW, PVT
 PK_CL_NOM_MAX_DB = 2.5
 PK_CL_PVT_MAX_DB = 3.0
 BAL_100K_NOM_MAX_DB = -50.0
@@ -113,9 +115,9 @@ ERR_WAKE_MAX_V = 10e-3
 IQ_NOM_MAX_A = 1.25e-3
 IQ_PVT_MAX_A = 1.60e-3
 IDD_THD_NOM_MAX_A = 2.5e-3
-IDD_THD_PVT_MAX_A = 3.2e-3
+IDD_THD_PVT_MAX_A = 3.0e-3
 IDD_TRAN_NOM_MAX_A = 3.0e-3
-IDD_TRAN_PVT_MAX_A = 3.8e-3
+IDD_TRAN_PVT_MAX_A = 3.0e-3
 IDD_PK_NOM_MAX_A = 8.0e-3
 IDD_PK_PVT_MAX_A = 10.0e-3
 IPIN_DC_MAX_A = 1.0e-6
@@ -178,8 +180,9 @@ RUBRIC_SPECS = (
     ("ol_phase_margin", "gbw_and_stability", 3.0, False),
     ("ol_hf_peaking", "gbw_and_stability", 2.5, True),
     ("cl_dc_gain_accuracy", "closed_loop_bw_balance", 3.0, False),
-    ("cl_bandwidth_3db", "closed_loop_bw_balance", 3.5, False),
-    ("cl_gain_peaking", "closed_loop_bw_balance", 2.5, True),
+    ("cl_bandwidth_3db", "closed_loop_bw_balance", 2.5, False),
+    ("cl_bandwidth_0p1db", "closed_loop_bw_balance", 2.0, False),
+    ("cl_gain_peaking", "closed_loop_bw_balance", 1.5, True),
     ("cl_output_balance", "closed_loop_bw_balance", 2.5, True),
     ("cmfb_vocm_tracking", "vocm_tracking_cmfb", 3.0, True),
     ("cmfb_bandwidth", "vocm_tracking_cmfb", 3.0, False),
@@ -219,7 +222,7 @@ ATOMIC_DEPENDENT_CHECKS = {
         "power_active_iq", "pin_dc_and_tran_currents",
     ],
     "cl": [
-        "cl_dc_gain_accuracy", "cl_bandwidth_3db", "cl_gain_peaking", "cl_output_balance",
+        "cl_dc_gain_accuracy", "cl_bandwidth_3db", "cl_bandwidth_0p1db", "cl_gain_peaking", "cl_output_balance",
         "cmfb_vocm_tracking", "cmfb_bandwidth", "cmfb_peaking_and_dc_gain",
         "ac_cmrr_dm", "ac_cmrr_cm", "ac_psrr_dm", "ac_psrr_cm",
         "power_active_iq", "pin_dc_and_tran_currents",
@@ -534,6 +537,9 @@ def evaluate_rubric(results):
 
             report["metrics"][label] = {
                 "bw_cl_min_mhz": min(r.get("bw_cl_hz", 0) for r in m.values()) * 1e-6,
+                "bw_0p1db_min_mhz": min(r.get("bw_0p1db_hz", 0) for r in m.values()) * 1e-6,
+                **({"bw_0p1db_nom_mhz": m[(3.3, 27.0)].get("bw_0p1db_hz", 0) * 1e-6}
+                   if corner == "tt" and (3.3, 27.0) in m else {}),
                 "pk_cl_max_db": max(r.get("pk_cl_db", 999) for r in m.values()),
                 "bal_1m_max_db": max(r.get("bal_1m_db", 999) for r in m.values()),
                 "trk_max_mv": max(max(r.get("trk_lo_v", 9), r.get("trk_mid_v", 9), r.get("trk_hi_v", 9)) for r in m.values()) * 1e3,
@@ -554,6 +560,9 @@ def evaluate_rubric(results):
                 bw_cl = r.get("bw_cl_hz")
                 if not _ok_ge(bw_cl, BW_CL_NOM_MIN_HZ if nom else BW_CL_PVT_MIN_HZ):
                     fail("cl_bandwidth_3db", f"{pt}: BW_CL {(bw_cl or 0)*1e-6:.1f} MHz")
+                bw_01 = r.get("bw_0p1db_hz")
+                if not _ok_ge(bw_01, BW_0P1DB_NOM_MIN_HZ if nom else BW_0P1DB_PVT_MIN_HZ):
+                    fail("cl_bandwidth_0p1db", f"{pt}: BW_0.1dB {(bw_01 or 0)*1e-6:.2f} MHz")
                 pk_cl = r.get("pk_cl_db")
                 if not _ok_le(pk_cl, PK_CL_NOM_MAX_DB if nom else PK_CL_PVT_MAX_DB):
                     fail("cl_gain_peaking", f"{pt}: CL peaking {pk_cl:.2f} dB" if pk_cl is not None else f"{pt}: missing CL peaking")
