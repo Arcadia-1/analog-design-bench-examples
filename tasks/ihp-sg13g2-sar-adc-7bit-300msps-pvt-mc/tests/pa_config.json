@@ -7,16 +7,10 @@
   "power_weight": 0.5,
   "area_weight": 0.5,
   "power": {
-    "key": "power_uw",
+    "key": "power_mw",
     "mode": "lower_ratio",
-    "limit": 2100.0,
-    "unit": "uW",
-    "extract": {
-      "source": "ctrf_regex",
-      "test_regex": "^power_",
-      "pattern": "power=([0-9.]+)\\s*uW",
-      "agg": "max"
-    }
+    "limit": 2.0,
+    "unit": "mW"
   },
   "power_checks": [
     "power_tt_nyquist",

@@ -787,36 +787,6 @@ def _inject_diffusion_and_mult(src: Path, dst: Path) -> Path:
     return dst
 
 
-def score_mismatch(mc_rows):
-    """The mismatch benches have their own seeds and do not depend on the PVT decks."""
-    if len(mc_rows) != len(MC_SEEDS) or {row.get("seed") for row in mc_rows} != set(MC_SEEDS):
-        return False, "incomplete or duplicate MC seeds"
-    for row in mc_rows:
-        if not row.get("ok"):
-            return False, f"MC seed {row['seed']} failed: {row.get('err', 'missing measurement')}"
-        if not all(finite(row.get(field)) for field in ("vos_v", "hyst_v")):
-            return False, f"missing or nonfinite MC measurement at seed {row['seed']}"
-    mc_vos = np.array([float(m["vos_v"]) for m in mc_rows])
-    mc_hys = np.array([float(m["hyst_v"]) for m in mc_rows])
-    vos_sig = float(np.std(mc_vos, ddof=1))
-    vos_abs = float(np.max(np.abs(mc_vos)))
-    hys_lo = float(np.min(mc_hys))
-    hys_hi = float(np.max(mc_hys))
-    passed = (
-        all(finite(v) for v in (vos_sig, vos_abs, hys_lo, hys_hi))
-        and vos_sig <= MC_VOS_SIGMA_MAX_V
-        and vos_abs <= MC_VOS_ABS_MAX_V
-        and hys_lo >= MC_HYST_MIN_V
-        and hys_hi <= MC_HYST_MAX_V
-    )
-    message = (
-        f"N={len(mc_rows)} tt_mm @0.90V/27C: sigma(VOS)={vos_sig*1e3:.2f} mV <= {MC_VOS_SIGMA_MAX_V*1e3:.1f} mV, "
-        f"max|VOS|={vos_abs*1e3:.2f} mV <= {MC_VOS_ABS_MAX_V*1e3:.1f} mV, "
-        f"hyst=[{hys_lo*1e3:.2f}, {hys_hi*1e3:.2f}] mV"
-    )
-    return bool(passed), message
-
-
 def pvt_extreme(rows, key, op):
     """A non-leading NaN can be ignored by Python min/max. Check every corner first."""
     values = [r.get(key) for r in rows]
@@ -1430,20 +1400,6 @@ def build_power_metrics(rows) -> dict[str, object]:
         "primary_power_unit": "nA",
         "checks": pm_checks,
     }
-
-
-def score_records(rows, mc_rows):
-    """Judge already collected PVT and mismatch data independently."""
-    specs, core_functional_ok, signoff_ok = evaluate_records(rows, mc_rows)
-    _, ctrf_doc, _ = utils.build_rubric_outputs(
-        specs,
-        core_functional_ok=core_functional_ok,
-        signoff_ok=signoff_ok,
-    )
-    return [
-        (t["name"], t["status"] == "passed", t["message"])
-        for t in ctrf_doc["results"]["tests"]
-    ]
 
 
 if __name__ == "__main__":

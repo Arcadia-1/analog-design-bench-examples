@@ -66,13 +66,6 @@ def safe_min(*vals: float | None) -> float:
     return out if seen else math.nan
 
 
-def finite_array(arr: np.ndarray, name: str) -> np.ndarray:
-    a = np.asarray(arr, dtype=float)
-    if a.size == 0 or not np.all(np.isfinite(a)):
-        raise MeasurementError(f"non-finite or empty waveform for {name}")
-    return a
-
-
 # ---- binary raw reader -----------------------------------------------------------------------------------------
 
 

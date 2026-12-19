@@ -4,5 +4,6 @@ WORKDIR /app
 
 COPY test.sh /tests/test.sh
 COPY pa_config.json /tests/pa_config.json
+COPY layout_area_v3.py /tests/layout_area_v3.py
 COPY verify.py bench.py ratings.py signoff.py check_circuit.py /app/analog_arena_tests/
 RUN chmod +x /tests/test.sh

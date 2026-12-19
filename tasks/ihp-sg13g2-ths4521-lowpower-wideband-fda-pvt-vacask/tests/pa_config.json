@@ -10,13 +10,7 @@
     "key": "iq_pvt_ua",
     "mode": "lower_ratio",
     "limit": 1600.0,
-    "unit": "uA",
-    "extract": {
-      "source": "report_metrics",
-      "field": "iq_max_ma",
-      "agg": "max",
-      "scale": 1000.0
-    }
+    "unit": "uA"
   },
   "power_checks": [
     "power_active_iq",

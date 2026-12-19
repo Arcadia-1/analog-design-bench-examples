@@ -10,13 +10,7 @@
     "key": "iq_pvt_na",
     "mode": "lower_ratio",
     "limit": 150.0,
-    "unit": "nA",
-    "extract": {
-      "source": "ctrf_regex",
-      "test_regex": "^iq_(?:dc|tran|ramp|dwell|hold)_pvt$",
-      "pattern": "max_IQ=([0-9.]+)\\s*nA",
-      "agg": "max"
-    }
+    "unit": "nA"
   },
   "power_checks": [
     "iq_dc_pvt",
