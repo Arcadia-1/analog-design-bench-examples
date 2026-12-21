@@ -13,7 +13,7 @@ task_objective = ["Implement", "Validate"]
 artifact_type = ["Hardware or firmware artifact"]
 
 [agent]
-timeout_sec = 7200.0
+timeout_sec = 28800.0
 user = "agent"
 
 [verifier]
