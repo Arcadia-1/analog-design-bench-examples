@@ -17,7 +17,7 @@ Single-source authoring, anti-cheat, packaging, and QC reference for Harbor 1.3 
   - `tests/alts/` (optional; 0 or 1 distinct design): if present, must score `1.0` under identical checks and budgets.
   - `tests/mutants/` (**5–10** focused single-defect / shortcut / PPA counterexamples covering every scored check + SOA + legality): all fail strict `Pass@1` on their target check.
 - **Zero public testbenches or static checkers:** `environment/starter/` ships only the empty netlist stub (`circuit.spi` / `circuit.sim`), `spec/README.md`, and problem-defining black-box plant/channel models if needed. All `check_circuit.py`, `layout_area_v3.py`, and testbenches stay strictly inside hidden `tests/`.
-- **Topology-agnostic & runtime bounds:** Never inspect internal node/instance names or hierarchy depth; verify a 3-level nested benign variant with `m=K` passes. Target reference grading `<= 30 min` (`1800 s`); hard cap `3300 s` supervisor / `3600 s` Harbor verifier (`DEADLINE_S >= 3200`, per-deck timeout `180–300 s`); `[agent] timeout_sec = 7200.0`, no agent CLI or step cap.
+- **Topology-agnostic & runtime bounds:** Never inspect internal node/instance names or hierarchy depth; verify a 3-level nested benign variant with `m=K` passes. Target reference grading `<= 30 min` (`1800 s`); hard cap `3300 s` supervisor / `3600 s` Harbor verifier (`DEADLINE_S >= 3200`, per-deck timeout `180–300 s`); `[agent] timeout_sec = 28800.0` (8 h), no agent CLI or step cap.
 
 ---
 
@@ -54,7 +54,7 @@ Single-source authoring, anti-cheat, packaging, and QC reference for Harbor 1.3 
 
 ## 4. Harbor 1.3 Packaging & Admission
 
-- **`task.toml`:** Parses under pinned `harbor==0.25.0` (`schema_version = "1.3"`, 1-sentence `[task].description` 120–240 chars without part numbers, `First Last` authors, exactly 4 `[metadata]` keys: `category`, `subcategory`, `task_objective`, `artifact_type`, `[agent] timeout_sec = 7200.0`, `[verifier] timeout_sec = 3600.0`, `environment_mode = "separate"`, `network_mode = "no-network"`).
+- **`task.toml`:** Parses under pinned `harbor==0.25.0` (`schema_version = "1.3"`, 1-sentence `[task].description` 120–240 chars without part numbers, `First Last` authors, exactly 4 `[metadata]` keys: `category`, `subcategory`, `task_objective`, `artifact_type`, `[agent] timeout_sec = 28800.0`, `[verifier] timeout_sec = 3600.0`, `environment_mode = "separate"`, `network_mode = "no-network"`, `cpus = 8`, `memory_mb = 16384`, `storage_mb >= 10240`).
 - **`instruction.md`:** Title-free English (35–65 words, no `#` heading, no CJK) giving circuit goal, PDK/simulator, deliverable path, `.subckt` signature, and `/app/spec/README.md`.
 - **Offline Dockerfiles (`PKG-3`):** Independent offline contexts with pinned digests (no `apt-get`, no `git init /app`). `environment/Dockerfile` copies only `starter/` and installs `.spiceinit`/`.vacaskrc.toml`; `tests/Dockerfile` never copies `alts/` or `mutants/`.
 - **Verifier contract:** `tests/test.sh` (`0755`) uses the uniform `3300 s` prologue (`tools/add_grading_budget.py`), runs hidden `check_circuit.py` first, and writes flat numeric-only `/logs/verifier/reward.json`. Keep no `__pycache__`, `*.pyc`, or `.DS_Store`.
