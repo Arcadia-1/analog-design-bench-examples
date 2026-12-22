@@ -2,7 +2,7 @@
 
 Four finalized Harbor 1.3 analog IC design tasks covering Sky130, GF180MCU, and IHP SG13G2 across ngspice, Xyce, and VACASK.
 
-Read **[`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md)** before authoring or reviewing a new task.
+Read **[`TASK_QUALITY_STANDARD.md`](TASK_QUALITY_STANDARD.md)** and the 60-item **[`TASK_PITFALLS_CHECKLIST.md`](TASK_PITFALLS_CHECKLIST.md)** before authoring or reviewing a new task.
 
 ## Tasks
 

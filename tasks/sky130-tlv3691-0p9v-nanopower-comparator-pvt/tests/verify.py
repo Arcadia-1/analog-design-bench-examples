@@ -29,6 +29,19 @@ import concurrent.futures
 import math
 import os
 import re
+
+_PARAM_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _resolve_param(val: str, env: dict[str, str]) -> str:
+    s = val.strip()
+    if len(s) >= 3 and s[0] == "{" and s[-1] == "}":
+        inner = s[1:-1]
+        if _PARAM_IDENT_RE.fullmatch(inner) and inner.lower() in env:
+            return env[inner.lower()]
+        return val
+    return env.get(s.lower(), val)
+
 import subprocess
 import sys
 import tempfile
@@ -724,6 +737,168 @@ def finite(x: object) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x))
 
 
+def _specialize_parameterized_subckts(circuit_text: str) -> str | None:
+    """Specialize parameterized local .subckt definitions into concrete parameter-free subcircuits
+    with resolved numeric leaf parameters, or return None when no parameterized helpers exist."""
+    logical: list[str] = []
+    for raw in circuit_text.splitlines():
+        ln = re.split(r"(?:^|(?<=\s))\$", raw.split(";", 1)[0], maxsplit=1)[0].strip()
+        if not ln or ln.startswith("*"):
+            continue
+        if ln.startswith("+") and logical:
+            logical[-1] += " " + ln[1:].strip()
+        else:
+            logical.append(ln)
+    logical = [re.sub(r"\s*=\s*", "=", ln) for ln in logical]
+
+    def _x_parts(words: list[str]) -> tuple[list[str], str]:
+        plain = []
+        for w in words[1:]:
+            if "=" in w or w.lower() == "params:":
+                break
+            plain.append(w)
+        return (plain[:-1], plain[-1].lower()) if plain else ([], "")
+
+    sub_defs: dict[str, dict] = {}
+    sub_order: list[str] = []
+    top_other: list[str] = []
+    current: str | None = None
+    has_any_param = False
+
+    for line in logical:
+        words = line.split()
+        if not words:
+            continue
+        low = words[0].lower()
+        if low == ".subckt" and len(words) >= 2:
+            orig_name = words[1]
+            name = orig_name.lower()
+            pins: list[str] = []
+            defaults: dict[str, str] = {}
+            in_params = False
+            for w in words[2:]:
+                if w.lower() == "params:":
+                    in_params = True
+                    continue
+                if "=" in w:
+                    in_params = True
+                    k, v = w.split("=", 1)
+                    defaults[k.lower()] = v
+                elif not in_params:
+                    pins.append(w)
+            has_hdr = bool(defaults) or in_params
+            if has_hdr:
+                has_any_param = True
+            current = name
+            sub_defs[name] = {
+                "orig_name": orig_name,
+                "pins": pins,
+                "defaults": defaults,
+                "has_header_params": has_hdr,
+                "lines": [],
+            }
+            sub_order.append(name)
+        elif low == ".ends":
+            current = None
+        elif current is not None:
+            sub_defs[current]["lines"].append(words)
+        else:
+            top_other.append(line)
+
+    if not has_any_param:
+        for sc in sub_defs.values():
+            for words in sc["lines"]:
+                if words[0][0] in "xX":
+                    nodes, target = _x_parts(words)
+                    if target in sub_defs:
+                        tail = words[1 + len(nodes) + 1:]
+                        if any(t.lower() == "params:" or ("=" in t and t.split("=", 1)[0].lower() not in ("m", "mult")) for t in tail):
+                            has_any_param = True
+                            break
+            if has_any_param:
+                break
+    if not has_any_param:
+        return None
+
+    used_names: set[str] = set(sub_defs.keys())
+    spec_map: dict[tuple[str, tuple[tuple[str, str], ...]], str] = {}
+    spec_counter: dict[str, int] = {}
+    emitted_blocks: list[list[str]] = []
+
+    def alloc_name(base_low: str) -> str:
+        idx = spec_counter.get(base_low, 0) + 1
+        cand = f"{base_low}__p{idx}"
+        while cand in used_names:
+            idx += 1
+            cand = f"{base_low}__p{idx}"
+        spec_counter[base_low] = idx
+        used_names.add(cand)
+        return cand
+
+    def sub_leaf(words: list[str], env: dict[str, str]) -> str:
+        if not env:
+            return " ".join(words)
+        out_w = [words[0]]
+        for tok in words[1:]:
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                out_w.append(f"{k}={_resolve_param(v, env)}")
+            else:
+                out_w.append(tok)
+        return " ".join(out_w)
+
+    def specialize(name: str, env: dict[str, str], keep_orig: bool, stack: tuple[str, ...]) -> str:
+        env_key = tuple(sorted(env.items()))
+        ckey = (name, env_key)
+        if ckey in spec_map:
+            return spec_map[ckey]
+        sc = sub_defs[name]
+        emit_name = sc["orig_name"] if keep_orig else alloc_name(name)
+        spec_map[ckey] = emit_name
+        if name in stack or len(stack) > 32:
+            return emit_name
+        body_out: list[str] = []
+        for words in sc["lines"]:
+            if words[0][0] in "xX":
+                nodes, target = _x_parts(words)
+                if target in sub_defs:
+                    tail_tokens = words[1 + len(nodes) + 1:]
+                    raw_kv = {
+                        tok.split("=", 1)[0].lower(): tok.split("=", 1)[1]
+                        for tok in tail_tokens if "=" in tok
+                    }
+                    res_kv = {k: _resolve_param(v, env) for k, v in raw_kv.items()}
+                    child_sc = sub_defs[target]
+                    child_env = dict(child_sc["defaults"])
+                    for k, rv in res_kv.items():
+                        if k in child_env:
+                            child_env[k] = rv
+                    if child_sc["has_header_params"] or child_env:
+                        concrete = specialize(target, child_env, False, stack + (name,))
+                    else:
+                        concrete = specialize(target, {}, True, stack + (name,))
+                    keep_tail = []
+                    if "m" in res_kv:
+                        keep_tail.append(f"m={res_kv['m']}")
+                    if "mult" in res_kv:
+                        keep_tail.append(f"mult={res_kv['mult']}")
+                    body_out.append(" ".join([words[0], *nodes, concrete, *keep_tail]))
+                    continue
+            body_out.append(sub_leaf(words, env))
+        header = " ".join([".subckt", emit_name, *sc["pins"]])
+        emitted_blocks.append([header, *body_out, f".ends {emit_name}"])
+        return emit_name
+
+    for name in sub_order:
+        if not sub_defs[name]["has_header_params"]:
+            specialize(name, {}, True, ())
+
+    out_lines: list[str] = list(top_other)
+    for blk in emitted_blocks:
+        out_lines.extend(blk)
+    return "\n".join(out_lines) + "\n"
+
+
 def _inject_diffusion_and_mult(src: Path, dst: Path) -> Path:
     """Inject minimum xschem SKY130 drawn diffusion geometry (ad/as/pd/ps) and mult=m on every PDK MOS."""
     DIFF_UM = 0.29
@@ -737,7 +912,9 @@ def _inject_diffusion_and_mult(src: Path, dst: Path) -> Path:
         v = float(m.group(1)) * SCALE.get((m.group(2) or "").lower(), 1.0)
         return v * 1e6 if (m.group(2) and m.group(2).lower() in ("u", "n", "m")) else v
 
-    raw_lines = src.read_text(errors="replace").splitlines()
+    raw_text = src.read_text(errors="replace")
+    specialized = _specialize_parameterized_subckts(raw_text)
+    raw_lines = (specialized if specialized is not None else raw_text).splitlines()
     groups: list[list[str]] = []
     for ln in raw_lines:
         if ln.lstrip().startswith("+") and groups and not groups[-1][0].lstrip().startswith("*"):
@@ -753,7 +930,11 @@ def _inject_diffusion_and_mult(src: Path, dst: Path) -> Path:
         code = joined.split(";")[0].strip()
         if code and code[0] in "xX":
             words = re.sub(r"\s*=\s*", "=", code).split()
-            pos = [w for w in words[1:] if "=" not in w]
+            pos = []
+            for w in words[1:]:
+                if "=" in w or w.lower() == "params:":
+                    break
+                pos.append(w)
             target = pos[-1].lower() if pos else ""
             if target.startswith("sky130_fd_pr__") and ("nfet" in target or "pfet" in target):
                 given = {w.split("=", 1)[0].lower(): w.split("=", 1)[1] for w in words[1:] if "=" in w}

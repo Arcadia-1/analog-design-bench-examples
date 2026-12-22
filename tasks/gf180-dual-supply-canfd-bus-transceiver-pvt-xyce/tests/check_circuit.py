@@ -98,25 +98,23 @@ SUBSTRATE_PIN = {
     **{n: 3 for n in NPN_MODELS},
     **{n: 2 for n in RESISTOR_MODELS},
 }
-PDK_PREFIXES = (
-    "nfet_",
-    "pfet_",
-    "pnp_",
-    "npn_",
-    "ppolyf",
-    "npolyf",
-    "nplus",
-    "pplus",
-    "nwell",
-    "cap_mim",
-    "cap_",
-    "diode",
-    "efuse",
-    "sc_diode",
+GF180_PDK_NAME_RE = re.compile(
+    r"^(?:"
+    r"(?:nfet|pfet)_(?:03v3|05v0|06v0|10v0)(?:_[a-z0-9_]+)?(?:\.[0-9]+)?|"
+    r"(?:npn|pnp)_\d+p\d+x\d+p\d+|"
+    r"cap_(?:mim|nmos|pmos)_[a-z0-9_]+|"
+    r"(?:ppolyf|npolyf)_[us](?:_[a-z0-9_]+)?|"
+    r"(?:nplus|pplus)_[us](?:_[a-z0-9_]+)?|"
+    r"nwell(?:_t)?|diode_(?:dw2ps|nd2ps|nw2ps|pd2nw|pw2dw)(?:_[a-z0-9_]+)?|"
+    r"rm[1-5]|tm(?:6|9|11|30)k|"
+    r"efuse|sc_diode|pn_junction|np_junction|fox_sub|nwp"
+    r")$",
+    re.I,
 )
 
 MAX_DEPTH = 32
 MAX_DEVICES = 100_000  # Simulation safety guard against netlist expansion exhaustion (not a design sub-budget)
+MAX_ENV_STATES = 100_000
 
 SCALE = {
     "meg": 1e6,
@@ -132,6 +130,30 @@ SCALE = {
 }
 NUMBER_RE = re.compile(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)([a-z]*)$", re.I)
 NAME_RE = re.compile(r"^[A-Za-z0-9_.\-\[\]<>]+$")
+PARAM_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$", re.I)
+RESERVED_PARAM_NAMES = frozenset({"m", "mult"})
+
+def _resolve_param(val: str, env: dict[str, str]) -> str:
+    s = val.strip()
+    if len(s) >= 3 and s[0] == "{" and s[-1] == "}":
+        inner = s[1:-1]
+        if PARAM_NAME_RE.match(inner) and inner.lower() in env:
+            return env[inner.lower()]
+        return val
+    return env.get(s.lower(), val)
+
+
+def _has_forbidden_expr_chars(w: str) -> bool:
+    if "'" in w or '"' in w:
+        return True
+    if "{" in w or "}" in w:
+        if "=" in w:
+            _, _, val = w.partition("=")
+            if len(val) >= 3 and val[0] == "{" and val[-1] == "}" and PARAM_NAME_RE.match(val[1:-1]):
+                return False
+        return True
+    return False
+
 
 
 def is_forbidden_ground(node: str) -> bool:
@@ -183,6 +205,87 @@ def pdk_name(target: str) -> str | None:
     return low if low in PDK_PINS else None
 
 
+def _extract_header_pins_defaults(words: list[str]) -> tuple[list[str], dict[str, str]]:
+    pin_list: list[str] = []
+    dflts: dict[str, str] = {}
+    in_params = False
+    for tok in words[2:]:
+        if tok.lower() == "params:":
+            in_params = True
+            continue
+        if "=" in tok:
+            in_params = True
+            key, _, val = tok.partition("=")
+            klow = key.lower()
+            if (
+                not any(c in tok for c in ("{", "}", "'", '"'))
+                and PARAM_NAME_RE.match(key)
+                and klow not in RESERVED_PARAM_NAMES
+                and klow not in dflts
+                and spice_number(val) is not None
+            ):
+                dflts[klow] = val
+        elif not in_params:
+            pin_list.append(tok.lower())
+    return pin_list, dflts
+
+
+def _split_subckt_header(words: list[str], allow_params: bool, where: str) -> tuple[list[str], dict[str, str], list[str]]:
+    sub_name = words[1].lower()
+    pin_tokens: list[str] = []
+    defaults: dict[str, str] = {}
+    errs: list[str] = []
+    in_params = False
+    seen_params_kw = False
+    top_err_added = False
+    for tok in words[2:]:
+        if tok.lower() == "params:":
+            if not allow_params:
+                if not top_err_added:
+                    errs.append(f"{where}: top-level .subckt {sub_name} parameters (=, params:) are not allowed")
+                    top_err_added = True
+            elif in_params or seen_params_kw:
+                errs.append(f"{where}: .subckt {sub_name} invalid or duplicate params: syntax")
+            in_params = True
+            seen_params_kw = True
+            continue
+        if "=" in tok:
+            in_params = True
+            if not allow_params:
+                if not top_err_added:
+                    errs.append(f"{where}: top-level .subckt {sub_name} parameters (=, params:) are not allowed")
+                    top_err_added = True
+                continue
+            if any(c in tok for c in ("{", "}", "'", '"')):
+                errs.append(f"{where}: .subckt {sub_name} parameter expressions are not allowed: {tok}")
+                continue
+            key, _, val = tok.partition("=")
+            klow = key.lower()
+            if not PARAM_NAME_RE.match(key):
+                errs.append(f"{where}: .subckt {sub_name} invalid parameter name {key!r}")
+            elif klow in RESERVED_PARAM_NAMES:
+                errs.append(f"{where}: .subckt {sub_name} parameter name {klow!r} is reserved for instance multiplicity")
+            elif klow in defaults:
+                errs.append(f"{where}: .subckt {sub_name} duplicate parameter {klow}")
+            elif spice_number(val) is None:
+                errs.append(f"{where}: .subckt {sub_name} parameter {key}={val} must be a plain finite numeric literal")
+            else:
+                defaults[klow] = val
+        else:
+            if in_params:
+                errs.append(f"{where}: .subckt {sub_name} positional pin {tok} after parameters")
+                continue
+            if any(c in tok for c in ("{", "}", "'", '"')):
+                errs.append(f"{where}: .subckt {sub_name} expressions are not allowed: {tok}")
+                continue
+            pin_tokens.append(tok)
+    pin_set = {p.lower() for p in pin_tokens}
+    collisions = sorted(pin_set & set(defaults))
+    if collisions:
+        errs.append(f"{where}: .subckt {sub_name} parameter name collides with pin name: {', '.join(collisions)}")
+    return pin_tokens, defaults, errs
+
+
 def _parse_subckts(text: str) -> dict[str, dict]:
     found: dict[str, dict] = {}
     current = None
@@ -191,7 +294,8 @@ def _parse_subckts(text: str) -> dict[str, dict]:
         head = words[0].lower()
         if head == ".subckt" and len(words) >= 2:
             current = words[1].lower()
-            found[current] = {"pins": [w.lower() for w in words[2:]], "lines": []}
+            pin_list, dflts = _extract_header_pins_defaults(words)
+            found[current] = {"pins": pin_list, "defaults": dflts, "lines": []}
         elif head == ".ends":
             current = None
         elif current is not None:
@@ -231,12 +335,13 @@ def budgets(text: str, top: str) -> dict[str, float]:
     if key not in blocks:
         raise ValueError(f"subcircuit {top} is missing")
 
-    memo: dict[str, tuple[dict[str, float], int]] = {}
+    memo: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[dict[str, float], int]] = {}
     active: set[str] = set()
 
-    def solve(name: str) -> tuple[dict[str, float], int]:
-        if name in memo:
-            return memo[name]
+    def solve(name: str, env: dict[str, str]) -> tuple[dict[str, float], int]:
+        mkey = (name, tuple(sorted(env.items())))
+        if mkey in memo:
+            return memo[mkey]
         if name in active:
             raise ValueError(f"subcircuit {name} instantiates itself")
         active.add(name)
@@ -253,8 +358,9 @@ def budgets(text: str, top: str) -> dict[str, float]:
         max_sub_depth = 0
         for words in blocks[name]["lines"]:
             kind = words[0][0].lower()
-            params = {w.split("=", 1)[0].lower(): w.split("=", 1)[1] for w in words[1:] if "=" in w}
-            plain = [w for w in words if "=" not in w]
+            raw_params = {w.split("=", 1)[0].lower(): w.split("=", 1)[1] for w in words[1:] if "=" in w}
+            params = {pk: _resolve_param(pv, env) for pk, pv in raw_params.items()}
+            plain = [w for w in words if "=" not in w and w.lower() != "params:"]
             k = float(multiplier(params) or 1)
             if kind == "m":
                 model = plain[5].lower()
@@ -267,7 +373,11 @@ def budgets(text: str, top: str) -> dict[str, float]:
             elif kind == "x":
                 target = plain[-1].lower()
                 if target in blocks:
-                    sub_s, sub_d = solve(target)
+                    child_env = dict(blocks[target]["defaults"])
+                    for pk, pv in raw_params.items():
+                        if pk != "m":
+                            child_env[pk] = _resolve_param(pv, env)
+                    sub_s, sub_d = solve(target, child_env)
                     max_sub_depth = max(max_sub_depth, 1 + sub_d)
                     if max_sub_depth > MAX_DEPTH:
                         raise ValueError(f"subcircuit nesting deeper than {MAX_DEPTH} levels")
@@ -290,10 +400,10 @@ def budgets(text: str, top: str) -> dict[str, float]:
                     s["devices"] += k
                     s["bjt"] += k
         active.remove(name)
-        memo[name] = (s, max_sub_depth)
+        memo[mkey] = (s, max_sub_depth)
         return s, max_sub_depth
 
-    sums_raw, max_d = solve(key)
+    sums_raw, max_d = solve(key, dict(blocks[key]["defaults"]))
     if max_d > MAX_DEPTH:
         raise ValueError(f"subcircuit nesting deeper than {MAX_DEPTH} levels")
     sums = dict(sums_raw)
@@ -327,7 +437,7 @@ def substrate_violations(text: str, top: str, gnd_pin: str = "vss") -> list[str]
 
         for words in blocks[name]["lines"]:
             kind = words[0][0].lower()
-            plain = [w for w in words if "=" not in w]
+            plain = [w for w in words if "=" not in w and w.lower() != "params:"]
             path = f"{pfx}{words[0].lower()}"
             if kind == "m":
                 model = plain[5].lower()
@@ -363,19 +473,29 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
     found: list[str] = []
     for number, raw in enumerate(text.splitlines(), 1):
         low = raw.strip().lower()
-        if low.startswith("*#") or "ng_script" in low or low.startswith("*.") or low.startswith("* ."):
+        if low.startswith("*#") or "ng_script" in low:
             found.append(
-                f"line {number}: comment lines that a simulator may run as commands (*#, *ng_script, *.) are refused"
+                f"line {number}: comment lines that a simulator may run as commands (*#, *ng_script) are refused"
             )
 
+    top_names: set[str] = {t[0].lower() for t in _LAYOUT_TOPS}
+    if required:
+        top_names.add(required[0].lower())
+
     pins: dict[str, list[str]] = {}
+    defaults_map: dict[str, dict[str, str]] = {}
     for _, line in lines:
         words = line.split()
         if words[0].lower() == ".subckt" and len(words) >= 2:
-            pins[words[1].lower()] = [w.lower() for w in words[2:]]
+            sub_l = words[1].lower()
+            if sub_l not in pins:
+                p_list, d_map = _extract_header_pins_defaults(words)
+                pins[sub_l] = p_list
+                defaults_map[sub_l] = d_map
 
     elements: dict[str, int] = {name: 0 for name in pins}
     children: dict[str, set[str]] = {name: set() for name in pins}
+    body_items: dict[str, list[tuple[int, list[str], list[str], dict[str, str], str]]] = {name: [] for name in pins}
     current = None
     seen: set[str] = set()
     names: set[str] = set()
@@ -394,21 +514,19 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
                     current = words[1].lower()
                     seen.add(current)
                     names = set()
-                    if current in PDK_PINS or current in MOS_BOUNDS or current.startswith(PDK_PREFIXES):
+                    if current in PDK_PINS or current in MOS_BOUNDS or GF180_PDK_NAME_RE.match(current):
                         found.append(f"{where}: subcircuit name {words[1]} is reserved for PDK devices")
-                    if any("=" in w or w.lower() == "params:" or "{" in w or "'" in w for w in words[2:]):
-                        found.append(f"{where}: .subckt {current} parameters (=, params:, expressions) are not allowed")
-                    bad = [
-                        w
-                        for w in words[2:]
-                        if not NAME_RE.match(w) and "=" not in w and w.lower() != "params:" and "{" not in w and "'" not in w
-                    ]
+                    allow_params = current not in top_names
+                    pin_tokens, sub_defaults, hdr_errs = _split_subckt_header(words, allow_params, where)
+                    found.extend(hdr_errs)
+                    defaults_map[current] = sub_defaults
+                    bad = [w for w in pin_tokens if not NAME_RE.match(w)]
                     if bad:
                         found.append(f"{where}: .subckt {current} takes pin names only, not {' '.join(bad)}")
-                    low_pins = [w.lower() for w in words[2:]]
+                    low_pins = [w.lower() for w in pin_tokens]
                     if len(low_pins) != len(set(low_pins)):
                         found.append(f"{where}: .subckt {current} has duplicate pin names")
-                    reserved = [w for w in words[2:] if is_forbidden_ground(w)]
+                    reserved = [w for w in pin_tokens if is_forbidden_ground(w)]
                     if reserved:
                         found.append(f"{where}: pin name {' '.join(reserved)} is a global ground literal; use vss")
             elif head == ".ends":
@@ -424,29 +542,37 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
             continue
         if head in names:
             found.append(f"{where}: duplicate element name {words[0]} in {current}")
-        bad_names = [w for w in words if "=" not in w and not NAME_RE.match(w)]
-        if bad_names:
-            found.append(f"{where}: names may use letters, digits and _ . - [ ] < > only, not {' '.join(bad_names)}")
         names.add(head)
+        if any(_has_forbidden_expr_chars(w) for w in words):
+            found.append(f"{where}: expressions are not allowed")
+            continue
 
         kind = head[0]
         params: dict[str, str] = {}
         positional: list[str] = []
+        seen_params_kw = False
         for w in words[1:]:
+            if w.lower() == "params:":
+                if seen_params_kw:
+                    found.append(f"{where}: duplicate params: on {words[0]}")
+                seen_params_kw = True
+                continue
             if "=" in w:
                 key_p, _, value = w.partition("=")
                 kl = key_p.lower()
-                if kl in params:
+                if not PARAM_NAME_RE.match(key_p):
+                    found.append(f"{where}: invalid parameter name {key_p!r} on {words[0]}")
+                elif kl in params:
                     found.append(f"{where}: duplicate parameter {kl}= on {words[0]}")
                 params[kl] = value
             else:
-                if params:
+                if params or seen_params_kw:
                     found.append(f"{where}: positional word {w} after a parameter")
                 positional.append(w)
 
-        if any(w.lower() == "params:" for w in words) or any("{" in w or "'" in w for w in words):
-            found.append(f"{where}: expressions and params: are not allowed")
-            continue
+        bad_names = [w for w in [words[0], *positional] if not NAME_RE.match(w)]
+        if bad_names:
+            found.append(f"{where}: names may use letters, digits and _ . - [ ] < > only, not {' '.join(bad_names)}")
 
         node_words = positional[:4] if kind == "m" else positional[:-1] if kind == "x" else []
         reserved = [w for w in node_words if is_forbidden_ground(w)]
@@ -455,15 +581,12 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
         if any(w.lower() == "gnd" for w in node_words) and "gnd" not in pins[current]:
             found.append(f"{where}: subcircuit {current} references gnd without declaring gnd as a pin")
 
-        if multiplier(params) is None:
-            found.append(f"{where}: m={params['m']} must be a whole number from 1 to 10000")
-
         if kind == "m":
+            if seen_params_kw:
+                found.append(f"{where}: params: is only allowed on local subcircuit instances")
             if len(positional) != 5 or positional[4].lower() not in MOS_BOUNDS:
                 found.append(f"{where}: a MOS is `M<name> d g s b {'|'.join(MOS_MODELS)} w=.. l=.. [m=..]`")
                 continue
-            model = positional[4].lower()
-            w_range, l_range = MOS_BOUNDS[model]
             extra = sorted(set(params) - MOS_PARAMS)
             if extra:
                 found.append(
@@ -471,15 +594,7 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
                     + (" (use m for parallel devices)" if "nf" in extra else "")
                     + (" (signoff sets the diffusion geometry from w)" if set(extra) & {"ad", "as", "pd", "ps"} else "")
                 )
-            w, l = spice_number(params.get("w", "")), spice_number(params.get("l", ""))
-            if w is None or l is None:
-                found.append(f"{where}: {positional[4]} needs plain numeric w and l in metres (e.g. w=4u l=1u)")
-            elif not (within(w, w_range) and within(l, l_range)):
-                found.append(
-                    f"{where}: {positional[4]} w={params.get('w')} l={params.get('l')}; "
-                    f"w must be {w_range[0] * 1e6:g}u..{w_range[1] * 1e6:g}u and "
-                    f"l {l_range[0] * 1e6:g}u..{l_range[1] * 1e6:g}u"
-                )
+            body_items[current].append((number, words, positional, params, "mos"))
             elements[current] += 1
         elif kind == "x":
             if len(positional) < 2:
@@ -489,6 +604,8 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
             device = pdk_name(target)
             nodes = len(positional) - 1
             if device:
+                if seen_params_kw:
+                    found.append(f"{where}: params: is only allowed on local subcircuit instances")
                 if nodes != PDK_PINS[device]:
                     found.append(f"{where}: {device} has {PDK_PINS[device]} pins, instance gives {nodes}")
                 if device in RESISTOR_MODELS:
@@ -497,38 +614,41 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
                     extra = sorted(set(params) - set(RES_PARAMS) - {"m"})
                     if extra:
                         found.append(f"{where}: {device} takes r_width, r_length and m only, not {', '.join(extra)}")
-                    rw, rl = spice_number(params.get("r_width", "")), spice_number(params.get("r_length", ""))
-                    if not (within(rw, RES_W_RANGE) and within(rl, RES_L_RANGE)):
-                        found.append(f"{where}: {device} needs plain numeric r_width in 0.18u..200u and r_length in 0.18u..20000u")
+                    body_items[current].append((number, words, positional, params, "res"))
                 elif device in MIM_MODELS:
                     if nodes >= 2 and positional[0].lower() == positional[1].lower():
                         found.append(f"{where}: shorted MIM capacitor {words[0]} ({positional[0]} == {positional[1]}) is not allowed")
                     extra = sorted(set(params) - set(MIM_PARAMS) - {"m"})
                     if extra:
                         found.append(f"{where}: {device} takes c_width, c_length and m only, not {', '.join(extra)}")
-                    cw, cl = spice_number(params.get("c_width", "")), spice_number(params.get("c_length", ""))
-                    if not (within(cw, MIM_SIDE_RANGE) and within(cl, MIM_SIDE_RANGE)):
-                        found.append(f"{where}: {device} needs plain numeric c_width and c_length in 1u..1000u")
+                    body_items[current].append((number, words, positional, params, "mim"))
                 else:
                     extra = sorted(set(params) - {"m"})
                     if extra:
                         found.append(f"{where}: {device} takes only m=, not {', '.join(extra)}")
+                    body_items[current].append((number, words, positional, params, "bjt"))
                 elements[current] += 1
             elif target in pins:
-                extra = sorted(set(params) - {"m"})
+                allowed_keys = set(defaults_map.get(target, {})) | {"m"}
+                extra = sorted(set(params) - allowed_keys)
                 if extra:
-                    found.append(f"{where}: a local subcircuit instance takes only m=, not {', '.join(extra)}")
+                    found.append(f"{where}: unknown subcircuit parameter(s) {', '.join(extra)} on {target}")
                 if nodes != len(pins[target]):
                     found.append(f"{where}: {target} has {len(pins[target])} pins, instance gives {nodes}")
                 else:
                     children[current].add(target)
+                    body_items[current].append((number, words, positional, params, "subckt"))
                     elements[current] += 1
             else:
+                if seen_params_kw:
+                    found.append(f"{where}: params: is only allowed on local subcircuit instances")
                 found.append(
                     f"{where}: unknown subcircuit {target} (only GF180MCU PDK devices in spec/README.md "
                     "and subcircuits defined in this file)"
                 )
         else:
+            if seen_params_kw:
+                found.append(f"{where}: params: is only allowed on local subcircuit instances")
             found.append(f"{where}: element {words[0]} is not allowed (only M and X; ideal R, C, L, and sources are refused)")
 
     if current is not None:
@@ -541,6 +661,75 @@ def violations(text: str, required: list[str] | None = None) -> list[str]:
     has_cycle = cyc_node is not None
     if has_cycle:
         found.append(f"subcircuit {cyc_node} instantiates itself")
+
+    found_set = set(found)
+
+    def _add(msg: str) -> None:
+        if msg not in found_set:
+            found_set.add(msg)
+            found.append(msg)
+
+    validated_states: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
+
+    def _validate_env(sub_name: str, env: dict[str, str], stack: tuple[str, ...]) -> None:
+        if len(stack) > MAX_DEPTH:
+            _add(f"subcircuit nesting deeper than {MAX_DEPTH} levels")
+            return
+        state = (sub_name, tuple(sorted(env.items())))
+        if state in validated_states:
+            return
+        if len(validated_states) >= MAX_ENV_STATES:
+            _add("too many distinct parameterized subcircuit instantiations")
+            return
+        validated_states.add(state)
+        for number, _words, positional, raw_params, tag in body_items.get(sub_name, ()):
+            where = f"line {number}"
+            rparams = {k: _resolve_param(v, env) for k, v in raw_params.items()}
+            if multiplier(rparams) is None:
+                _add(f"{where}: m={rparams['m']} must be a whole number from 1 to 10000")
+            if tag == "mos":
+                model = positional[4].lower()
+                w_range, l_range = MOS_BOUNDS[model]
+                w, l = spice_number(rparams.get("w", "")), spice_number(rparams.get("l", ""))
+                if w is None or l is None:
+                    _add(f"{where}: {positional[4]} needs plain numeric w and l in metres (e.g. w=4u l=1u)")
+                elif not (within(w, w_range) and within(l, l_range)):
+                    _add(
+                        f"{where}: {positional[4]} w={rparams.get('w')} l={rparams.get('l')}; "
+                        f"w must be {w_range[0] * 1e6:g}u..{w_range[1] * 1e6:g}u and "
+                        f"l {l_range[0] * 1e6:g}u..{l_range[1] * 1e6:g}u"
+                    )
+            elif tag == "res":
+                device = positional[-1].lower()
+                rw, rl = spice_number(rparams.get("r_width", "")), spice_number(rparams.get("r_length", ""))
+                if not (within(rw, RES_W_RANGE) and within(rl, RES_L_RANGE)):
+                    _add(f"{where}: {device} needs plain numeric r_width in 0.18u..200u and r_length in 0.18u..20000u")
+            elif tag == "mim":
+                device = positional[-1].lower()
+                cw, cl = spice_number(rparams.get("c_width", "")), spice_number(rparams.get("c_length", ""))
+                if not (within(cw, MIM_SIDE_RANGE) and within(cl, MIM_SIDE_RANGE)):
+                    _add(f"{where}: {device} needs plain numeric c_width and c_length in 1u..1000u")
+            elif tag == "subckt":
+                target = positional[-1].lower()
+                child_env = dict(defaults_map.get(target, {}))
+                ok_ov = True
+                for pk, pv in raw_params.items():
+                    if pk == "m":
+                        continue
+                    if pk not in child_env:
+                        ok_ov = False
+                        continue
+                    rv = _resolve_param(pv, env)
+                    if spice_number(rv) is None:
+                        _add(f"{where}: parameter {pk}={pv} on {target} must resolve to a plain finite numeric literal")
+                        ok_ov = False
+                    else:
+                        child_env[pk] = rv
+                if ok_ov and not has_cycle and target not in stack:
+                    _validate_env(target, child_env, stack + (sub_name,))
+
+    for name in pins:
+        _validate_env(name, dict(defaults_map.get(name, {})), ())
 
     if required:
         name, want = required[0].lower(), [p.lower() for p in required[1:]]

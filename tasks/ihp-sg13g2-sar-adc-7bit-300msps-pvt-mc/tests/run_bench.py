@@ -6,6 +6,8 @@ Usage:
                  [--corner tt|ss|ff] [--temp <C>] [--seed <N>] [--points 128|256]
                  [--jobs 4] [--threads 1] [--timeout 1800] [--work <dir>] [--json <file>]
     run_bench.py <circuit.spi> --dc <vdiff,...> [--corner tt|ss|ff] [--temp <C>] [--seed <N>]
+    run_bench.py <circuit.spi> --control [--timeout 1800] [--work <dir>] [--json <file>]
+    run_bench.py <circuit.spi> --soa [--jobs 3] [--threads 1] [--timeout 1800] [--work <dir>] [--json <file>]
 """
 
 from __future__ import annotations
@@ -33,11 +35,19 @@ FCLK = 300e6
 TCLK = 1.0 / FCLK
 NSEG = 4
 SKIP = 2
+MAX_LATENCY_CYCLES = 2  # whole conversion periods from sampling to readout; code SKIP then still maps to sample 0
 T_START0 = 7.5e-9
 RS_OHM = 50.0
 CMOS_VOL_MAX = 0.25
 CMOS_VOH_MIN = 1.25
+HOLD_OFFSETS = (0.25e-9, 0.75e-9, 1.25e-9)
 KCL_MAX_A = 5.0e-6
+CONTROL_POWER_MAX_W = 2000e-6
+SOA_VTERM_MAX_V = 1.90
+SOA_PN_FWD_MAX_V = 0.70
+SOA_TSTART_S = 10.0e-9
+SOA_TSTOP_S = 36.0e-9
+SOA_CORNERS = (("tt", 27.0), ("ss", 85.0), ("ff", -40.0))
 BITS = [f"D{b}" for b in range(6, -1, -1)]
 POWER_SOURCES = ["VDD", "Vclk", "Vrst", "Vst", "Vinp", "Vinn"]
 POWER_NODES = ["vdd", "clk_src", "rst_src", "st_src", "vinp_src", "vinn_src"]
@@ -86,6 +96,9 @@ def _rewrite_mm_text(text: str, include_cap_def: bool) -> str:
         s = raw.strip()
         if not s or s.startswith("*"):
             continue
+        s = s.split(";", 1)[0].strip()
+        if not s:
+            continue
         if s.startswith("+") and lines:
             lines[-1] += " " + s[1:].strip()
         else:
@@ -96,7 +109,11 @@ def _rewrite_mm_text(text: str, include_cap_def: bool) -> str:
             out.append(ln)
             continue
         f = ln.split()
-        pos = [t for t in f[1:] if "=" not in t]
+        pos = []
+        for t in f[1:]:
+            if t.lower() == "params:" or "=" in t:
+                break
+            pos.append(t)
         if not pos:
             out.append(ln)
             continue
@@ -104,7 +121,7 @@ def _rewrite_mm_text(text: str, include_cap_def: bool) -> str:
         if tgt in ("sg13_lv_nmos", "sg13_lv_pmos"):
             out.append(ln + " mm_ok=1")
         elif tgt == "cap_cmim":
-            idx = len(f) - 1 - f[::-1].index(pos[-1])
+            idx = len(pos)
             f[idx] = "cap_cmim_mm"
             out.append(" ".join(f) + " mm_ok=1")
         else:
@@ -132,6 +149,9 @@ def _extract_used_stdcells(net_text: str, std_path: str) -> str:
     for ln in net_text.splitlines():
         s = ln.strip()
         if not s or s.startswith(("*", ".")):
+            continue
+        s = s.split(";", 1)[0].strip()
+        if not s:
             continue
         if s.startswith("+"):
             s = s[1:].strip()
@@ -183,6 +203,8 @@ def _tb_text(
     seed: int,
     std_path: str,
     models_dir: str,
+    rst_line: str | None = None,
+    st_line: str | None = None,
 ) -> str:
     inc = "\n".join(f".include {f}" for f in files)
     vecs = " ".join(
@@ -196,6 +218,8 @@ def _tb_text(
     cap_sec = f"{CAP_SECTION[corner]}_mismatch" if mm else CAP_SECTION[corner]
     std_inc = "" if mm else f".include {std_path}\n"
     loads = "\n".join([f"Cl{b} {b} 0 5f" for b in BITS] + ["Cldone done 0 5f"])
+    rst_src = rst_line or f"Vrst rst_src 0 pwl(0 0 5.0n 0 5.1n {VDD})"
+    st_src = st_line or f"Vst st_src 0 pwl(0 0 {T_START0:.6e} 0 {T_START0 + 0.05e-9:.6e} {VDD})"
     return f"""* 7-bit 300 MS/s SAR ADC closed-loop testbench
 {seed_opt}.lib {models_dir}/cornerMOSlv.lib {mos_sec}
 .lib {models_dir}/cornerCAP.lib {cap_sec}
@@ -211,9 +235,9 @@ Rvinp vinp_src vinp {RS_OHM:g}
 Rvinn vinn_src vinn {RS_OHM:g}
 Vclk clk_src 0 pulse(0 {VDD} 0 0.05n 0.05n {0.15 * TCLK - 0.05e-9:.6e} {TCLK:.6e})
 Rclk clk_src clk {RS_OHM:g}
-Vrst rst_src 0 pwl(0 0 5.0n 0 5.1n {VDD})
+{rst_src}
 Rrst rst_src rst_n {RS_OHM:g}
-Vst st_src 0 pwl(0 0 {T_START0:.6e} 0 {T_START0 + 0.05e-9:.6e} {VDD})
+{st_src}
 Rst st_src start {RS_OHM:g}
 Xadc vinp vinn clk rst_n start done {' '.join(BITS)} vdd vss_dut sar_adc
 {loads}
@@ -243,6 +267,7 @@ def _run_ngspice(
     pdk_root: str,
     timeout: int,
     threads: int,
+    out_path: str | None = None,
 ) -> str:
     sp = os.path.join(work, name + ".spice")
     with open(sp, "w") as fh:
@@ -258,21 +283,65 @@ def _run_ngspice(
             cwd=work,
             timeout=timeout,
         )
-    csv = os.path.join(work, name + ".csv")
+    target = out_path or os.path.join(work, name + ".csv")
     log = open(logp, errors="replace").read()
-    if r.returncode != 0 or not os.path.exists(csv) or "simulation(s) aborted" in log:
+    if r.returncode != 0 or not os.path.exists(target) or "simulation(s) aborted" in log:
         raise RuntimeError(f"ngspice failed for {name} (rc={r.returncode}):\n{log[-1200:]}")
-    return csv
+    return target
+
+
+def _rising_edges(t: np.ndarray, sig: np.ndarray, threshold: float = VDD / 2.0) -> np.ndarray:
+    i = np.flatnonzero((sig[:-1] <= threshold) & (sig[1:] > threshold))
+    if not i.size:
+        return np.array([], dtype=float)
+    frac = (threshold - sig[i]) / (sig[i + 1] - sig[i])
+    return t[i] + frac * (t[i + 1] - t[i])
+
+
+def _decode_and_check_hold(
+    t: np.ndarray,
+    bits: list[np.ndarray],
+    tdone: np.ndarray,
+    hold_offsets: tuple[float, ...] = HOLD_OFFSETS,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Decode D6..D0 across hold_offsets after each done edge, requiring valid CMOS levels and
+    identical codes across the full hold window without extrapolating past t[-1]."""
+    threshold = VDD / 2.0
+    tdone = tdone[tdone + hold_offsets[-1] <= t[-1]]
+    if not tdone.size:
+        return np.zeros(0, dtype=int), tdone
+    ref_codes: np.ndarray | None = None
+    for off in hold_offsets:
+        readout = tdone + off
+        codes = np.zeros(tdone.size, dtype=int)
+        for name, waveform in zip(BITS, bits):
+            vb = np.interp(readout, t, waveform)
+            bad = np.flatnonzero((CMOS_VOL_MAX < vb) & (vb < CMOS_VOH_MIN))
+            if bad.size:
+                k = bad[0]
+                raise RuntimeError(
+                    f"non-CMOS output {name} = {vb[k]:.4f} V at done+{off * 1e9:.2f} ns "
+                    f"(t = {readout[k] * 1e9:.4f} ns; require <= {CMOS_VOL_MAX:g} V or >= {CMOS_VOH_MIN:g} V)"
+                )
+            codes = (codes << 1) | (vb > threshold)
+        if ref_codes is None:
+            ref_codes = codes
+        else:
+            diff = np.flatnonzero(codes != ref_codes)
+            if diff.size:
+                k = int(diff[0])
+                raise RuntimeError(
+                    f"output code not held at done+{off * 1e9:.2f} ns (edge {k} at t={tdone[k] * 1e9:.3f} ns): "
+                    f"code changed from {int(ref_codes[k])} to {int(codes[k])}"
+                )
+    return ref_codes if ref_codes is not None else np.zeros(0, dtype=int), tdone
 
 
 def _read_conversions(t: np.ndarray, done: np.ndarray, bits: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-    """Validate the full handshake before selecting the FFT record."""
+    """Validate the full handshake and output CMOS hold window before selecting the FFT record."""
     if np.any(np.diff(t) <= 0):
         raise RuntimeError("transient time must be strictly increasing")
-    threshold = VDD / 2
-    i = np.flatnonzero((done[:-1] <= threshold) & (done[1:] > threshold))
-    frac = (threshold - done[i]) / (done[i + 1] - done[i])
-    crossings = t[i] + frac * (t[i + 1] - t[i])
+    crossings = _rising_edges(t, done)
     early = crossings[(0.5e-9 < crossings) & (crossings < T_START0)]
     if early.size:
         raise RuntimeError(f"done pulsed before start rises at 7.5 ns: {early[:4] * 1e9} ns")
@@ -282,19 +351,7 @@ def _read_conversions(t: np.ndarray, done: np.ndarray, bits: list[np.ndarray]) -
         raise RuntimeError(f"done period drifted by {drift.max() * 1e9:.3f} ns (limit 0.20 ns)")
 
     # Never extrapolate a trailing readout beyond tstop or count it toward the required record.
-    tdone = tdone[tdone + 0.25e-9 <= t[-1]]
-    readout = tdone + 0.25e-9
-    codes = np.zeros(tdone.size, dtype=int)
-    for name, waveform in zip(BITS, bits):
-        vb = np.interp(readout, t, waveform)
-        bad = np.flatnonzero((CMOS_VOL_MAX < vb) & (vb < CMOS_VOH_MIN))
-        if bad.size:
-            k = bad[0]
-            raise RuntimeError(
-                f"non-CMOS output {name} = {vb[k]:.4f} V at {readout[k] * 1e9:.4f} ns"
-            )
-        codes = (codes << 1) | (vb > threshold)
-    return codes, tdone
+    return _decode_and_check_hold(t, bits, tdone, HOLD_OFFSETS)
 
 
 def _read_run(
@@ -330,6 +387,389 @@ def _read_run(
     return codes, tdone, t, p, i_sum
 
 
+def _read_raw_binary(raw_path: str) -> tuple[dict[str, int], np.ndarray]:
+    """Parse an ngspice binary rawfile into (lowercase_var_name -> col_index, 2D float array)."""
+    with open(raw_path, "rb") as fh:
+        raw = fh.read()
+    marker = b"Binary:\n"
+    pos = raw.find(marker)
+    if pos < 0:
+        raise RuntimeError(f"SOA rawfile missing Binary section: {raw_path}")
+    header = raw[:pos].decode("latin1")
+    nvars = npts = None
+    var_names: list[str] = []
+    in_vars = False
+    for line in header.splitlines():
+        s = line.strip()
+        if s.startswith("No. Variables:"):
+            nvars = int(s.split(":", 1)[1].strip())
+        elif s.startswith("No. Points:"):
+            npts = int(s.split(":", 1)[1].strip())
+        elif s == "Variables:":
+            in_vars = True
+        elif in_vars and s:
+            parts = s.split()
+            if len(parts) >= 2 and parts[0].isdigit():
+                name = parts[1].lower()
+                if name.startswith("v(") and name.endswith(")"):
+                    name = name[2:-1]
+                var_names.append(name)
+    if not nvars or not npts or len(var_names) != nvars:
+        raise RuntimeError(f"SOA rawfile header malformed: nvars={nvars}, npts={npts}, parsed={len(var_names)}")
+    data = np.frombuffer(raw[pos + len(marker):], dtype=np.float64, count=npts * nvars).reshape((npts, nvars))
+    idx = {name: i for i, name in enumerate(var_names)}
+    return idx, data
+
+
+def _parse_subckts(text: str) -> dict[str, tuple[list[str], list[str]]]:
+    """Parse .subckt definitions into {name_lower: (port_list_lower, body_lines)}."""
+    lines: list[str] = []
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("*"):
+            continue
+        s = s.split(";", 1)[0].strip()
+        if not s:
+            continue
+        if s.startswith("+") and lines:
+            lines[-1] += " " + s[1:].strip()
+        else:
+            lines.append(s)
+    subckts: dict[str, tuple[list[str], list[str]]] = {}
+    cur: str | None = None
+    ports: list[str] = []
+    body: list[str] = []
+    for ln in lines:
+        low = ln.lower()
+        if re.match(r"^\.subckt(?:\s|$)", low):
+            toks = ln.split()
+            cur = toks[1].lower()
+            ports = []
+            for t in toks[2:]:
+                tl = t.lower()
+                if tl == "params:" or "=" in t:
+                    break
+                ports.append(tl)
+            body = []
+        elif re.match(r"^\.ends(?:\s|$)", low):
+            if cur is not None:
+                subckts[cur] = (ports, body)
+                cur = None
+        elif cur is not None:
+            body.append(ln)
+    return subckts
+
+
+def _flatten_mosfets(circuit_path: str, std_path: str) -> list[tuple[str, str, str, str, str, str]]:
+    """Expand sar_adc (including local subcircuits and sg13g2_* stdcells) to every LV MOSFET
+    instance as (full_path, model_type, nd, ng, ns, nb) using ngspice hierarchical node names."""
+    subckts = _parse_subckts(open(std_path, errors="replace").read())
+    subckts.update(_parse_subckts(open(circuit_path, errors="replace").read()))
+    if "sar_adc" not in subckts:
+        raise RuntimeError("sar_adc subcircuit not found for SOA check")
+    top_ports = ["vinp", "vinn", "clk", "rst_n", "start", "done"] + [b.lower() for b in BITS] + ["vdd", "vss_dut"]
+    mos: list[tuple[str, str, str, str, str, str]] = []
+
+    def expand(sub_name: str, inst_path: str, actual_nodes: list[str]) -> None:
+        ports, body = subckts[sub_name]
+        if len(actual_nodes) != len(ports):
+            raise RuntimeError(
+                f"subckt {sub_name} port count mismatch at {inst_path}: got {len(actual_nodes)}, expected {len(ports)}"
+            )
+        pmap = dict(zip(ports, actual_nodes))
+
+        def resolve(node: str) -> str:
+            nl = node.lower()
+            if nl == "0":
+                return "0"
+            if nl in pmap:
+                return pmap[nl]
+            return f"{inst_path}.{nl}"
+
+        for ln in body:
+            toks = ln.split()
+            if not toks:
+                continue
+            head = toks[0].lower()
+            if head.startswith("x"):
+                pos = []
+                for t in toks[1:]:
+                    if t.lower() == "params:" or "=" in t:
+                        break
+                    pos.append(t)
+                if not pos:
+                    continue
+                target = pos[-1].lower()
+                nodes = [resolve(n) for n in pos[:-1]]
+                child = f"{inst_path}.{head}"
+                if target in ("sg13_lv_nmos", "sg13_lv_pmos"):
+                    if len(nodes) != 4:
+                        raise RuntimeError(f"MOS {child} has {len(nodes)} nodes (expected 4)")
+                    mos.append((child, target, nodes[0], nodes[1], nodes[2], nodes[3]))
+                elif target in subckts:
+                    expand(target, child, nodes)
+            elif head.startswith("m") and len(toks) >= 6:
+                nodes = [resolve(n) for n in toks[1:5]]
+                mname = toks[5].lower()
+                if "nmos" in mname:
+                    mos.append((f"{inst_path}.{head}", "sg13_lv_nmos", nodes[0], nodes[1], nodes[2], nodes[3]))
+                elif "pmos" in mname:
+                    mos.append((f"{inst_path}.{head}", "sg13_lv_pmos", nodes[0], nodes[1], nodes[2], nodes[3]))
+
+    expand("sar_adc", "xadc", top_ports)
+    return mos
+
+
+def run_control(
+    circuit: str,
+    timeout: int = 1800,
+    work: str | None = None,
+) -> dict:
+    """Verify active-low rst_n/start handshake, reset-release glitch immunity, active conversion
+    and hold window on +1.0 V diff input, full-pin KCL, power, and mid-run re-reset."""
+    pdk_root, _pdk, std_path, models_dir, spiceinit_src = _pdk_paths()
+    tstop = 68.0e-9
+    t0 = time.monotonic()
+    ctx = tempfile.TemporaryDirectory(prefix="sar7_ctrl_") if not work else None
+    wdir = work or ctx.name
+    os.makedirs(wdir, exist_ok=True)
+    try:
+        files = _prepare_files(circuit, 0, wdir, std_path)
+        _write_spiceinit(wdir, spiceinit_src, 1)
+        vp, vn = VIN_CM + 0.5, VIN_CM - 0.5  # +1.0 V differential (ideal code ~107 for 3.0 Vpp FS)
+        sp = f"Vinp vinp_src 0 dc {vp:.6f}"
+        sn = f"Vinn vinn_src 0 dc {vn:.6f}"
+        # 0..15 ns: rst_n=0, start=0
+        # 15..30 ns: rst_n=0, start=1 (done must stay silent, D6..D0 cleared to CMOS 0)
+        # 30.05..30.15 ns: rst_n rises during k=9 clk high pulse (30.0..30.5 ns); no spurious done
+        # 31.5..55.0 ns: normal periodic conversions on +1.0 V diff
+        # 55.00..55.05 ns: mid-run re-reset (rst_n=0 while start=1 and clk=0); done stops & D6..D0 clear
+        rst_line = f"Vrst rst_src 0 pwl(0 0 30.05n 0 30.15n {VDD} 55.00n {VDD} 55.05n 0)"
+        st_line = f"Vst st_src 0 pwl(0 0 15.0n 0 15.05n {VDD})"
+        out_csv = os.path.join(wdir, "ctrl.csv")
+        deck = _tb_text(
+            files, sp, sn, tstop, out_csv, "tt", 27.0, 0, std_path, models_dir,
+            rst_line=rst_line, st_line=st_line,
+        )
+        csv = _run_ngspice(wdir, "ctrl", deck, pdk_root, timeout, 1, out_path=out_csv)
+        d = np.loadtxt(csv)
+        os.remove(csv)
+        if d.ndim != 2 or d.shape[0] < 10 or not np.isfinite(d).all():
+            raise RuntimeError("control: non-finite or incomplete transient waveform")
+        nvec = 1 + len(BITS) + 2 * len(POWER_SOURCES) + 1
+        if d.shape[1] != 2 * nvec:
+            raise RuntimeError(f"control: expected {2 * nvec} wrdata columns, got {d.shape[1]}")
+        t = d[:, 0]
+        if np.any(np.diff(t) <= 0) or not np.all(d[:, 2::2] == t[:, None]):
+            raise RuntimeError("control: inconsistent wrdata time axes")
+        if t[-1] < tstop * (1.0 - 1e-6):
+            raise RuntimeError(f"control: transient stopped early at {t[-1] * 1e9:.2f} ns < {tstop * 1e9:.2f} ns")
+
+        col = lambda i: d[:, 1 + 2 * i]
+        done = col(0)
+        nbits = len(BITS)
+        bit_waves = [col(i + 1) for i in range(nbits)]
+        done_edges = _rising_edges(t, done)
+
+        def assert_bits_zero(ts: float, label: str) -> list[float]:
+            vals: list[float] = []
+            for b, bw in zip(BITS, bit_waves):
+                vb = float(np.interp(ts, t, bw))
+                vals.append(round(vb, 4))
+                if abs(vb) > CMOS_VOL_MAX:
+                    raise RuntimeError(
+                        f"control: {b} = {vb:.4f} V at {ts * 1e9:.2f} ns during {label} "
+                        f"(expected CMOS 0, |V| <= {CMOS_VOL_MAX:g} V)"
+                    )
+            return vals
+
+        # 1) During rst_n=0 (including start=1 in 15..30 ns) and reset release pulse (30..31.5 ns)
+        bad_rst = [round(float(e) * 1e9, 3) for e in done_edges if 0.5e-9 < e < 31.5e-9]
+        if bad_rst:
+            raise RuntimeError(f"control: done pulsed during rst_n=0 or reset release: {bad_rst[:6]} ns")
+        v_rst = assert_bits_zero(26.0e-9, "rst_n=0 with start=1")
+
+        # 2) Active conversions in 31.5..55.0 ns
+        act_edges = done_edges[(done_edges >= 31.5e-9) & (done_edges < 55.0e-9)]
+        if act_edges.size < 4:
+            raise RuntimeError(f"control: only {act_edges.size} active done edges in 31.5..55.0 ns (need >= 4)")
+        drift = np.abs(np.diff(act_edges) - TCLK)
+        if np.any(drift > 0.20e-9):
+            raise RuntimeError(f"control: active done period drifted by {drift.max() * 1e9:.3f} ns (limit 0.20 ns)")
+        act_hold_edges = act_edges[act_edges + HOLD_OFFSETS[-1] < 54.8e-9]
+        codes, _ = _decode_and_check_hold(t, bit_waves, act_hold_edges, HOLD_OFFSETS)
+        if codes.size < 3:
+            raise RuntimeError(f"control: only {codes.size} complete held readouts before re-reset")
+        bad_codes = [int(c) for c in codes[1:] if not (95 <= int(c) <= 120)]
+        if bad_codes:
+            raise RuntimeError(f"control: unexpected active codes for +1.0 V diff (expect 95..120): {codes.tolist()}")
+
+        # KCL and power over active steady conversions
+        p_sum = np.zeros_like(t)
+        i_sum = np.zeros_like(t)
+        for j in range(len(POWER_SOURCES)):
+            i_s = col(1 + nbits + 2 * j)
+            v_s = col(2 + nbits + 2 * j)
+            p_sum = p_sum + np.abs(-i_s * v_s)
+            i_sum = i_sum + i_s
+        i_sum = i_sum + col(1 + nbits + 2 * len(POWER_SOURCES))
+        m_act = (t >= act_edges[1]) & (t <= act_edges[-1])
+        i_int, d_act = _time_integral(i_sum, t, m_act)
+        if d_act <= 0:
+            raise RuntimeError("control: empty active integration window")
+        kcl_act = abs(i_int / d_act)
+        if kcl_act > KCL_MAX_A:
+            raise RuntimeError(f"control: active KCL residual {kcl_act * 1e6:.2f} uA exceeds {KCL_MAX_A * 1e6:.1f} uA")
+        p_int, _ = _time_integral(p_sum, t, m_act)
+        p_act = p_int / d_act
+        if not math.isfinite(p_act) or p_act > CONTROL_POWER_MAX_W:
+            raise RuntimeError(f"control: active power {p_act * 1e6:.1f} uW exceeds {CONTROL_POWER_MAX_W * 1e6:.0f} uW")
+
+        # 3) Mid-run re-reset (55.5..68.0 ns)
+        bad_rerst = [round(float(e) * 1e9, 3) for e in done_edges if e >= 55.5e-9]
+        if bad_rerst:
+            raise RuntimeError(f"control: done continued pulsing after mid-run re-reset: {bad_rerst[:6]} ns")
+        v_rerst = assert_bits_zero(64.0e-9, "mid-run re-reset")
+
+        return {
+            "mode": "control",
+            "rst_bits_v": v_rst,
+            "rerst_bits_v": v_rerst,
+            "active_done_ns": [round(float(e) * 1e9, 3) for e in act_edges],
+            "active_codes": codes.tolist(),
+            "kcl_residual_ua": round(kcl_act * 1e6, 3),
+            "active_power_uw": round(p_act * 1e6, 2),
+            "elapsed_s": round(time.monotonic() - t0, 2),
+        }
+    finally:
+        if ctx is not None:
+            ctx.cleanup()
+
+
+def run_soa(
+    circuit: str,
+    jobs: int = 3,
+    threads: int = 1,
+    timeout: int = 1800,
+    work: str | None = None,
+) -> dict:
+    """Check transient LV MOSFET terminal voltages (|Vgs|, |Vgd|, |Vds| <= 1.90 V) and forward
+    pn-junction bias (<= 0.70 V) across tt 27 C, ss 85 C, and ff -40 C for t >= 10 ns."""
+    pdk_root, _pdk, std_path, models_dir, spiceinit_src = _pdk_paths()
+    mos = _flatten_mosfets(os.path.abspath(circuit), std_path)
+    if not mos:
+        raise RuntimeError("device_soa: found zero sg13_lv_nmos/sg13_lv_pmos devices in sar_adc")
+    fin = 125.0 / 256.0 * FS
+    t0 = time.monotonic()
+    ctx = tempfile.TemporaryDirectory(prefix="sar7_soa_") if not work else None
+    wdir = work or ctx.name
+    os.makedirs(wdir, exist_ok=True)
+    try:
+        _write_spiceinit(wdir, spiceinit_src, threads)
+        adc_abs = os.path.abspath(circuit)
+        loads = "\n".join([f"Cl{b} {b} 0 5f" for b in BITS] + ["Cldone done 0 5f"])
+
+        def one_corner(corner: str, temp_c: float) -> dict:
+            cap_sec = CAP_SECTION[corner]
+            raw_path = os.path.join(wdir, f"soa_{corner}.raw")
+            deck = f"""* 7-bit 300 MS/s SAR ADC SOA check ({corner} {temp_c} C)
+.lib {models_dir}/cornerMOSlv.lib mos_{corner}
+.lib {models_dir}/cornerCAP.lib {cap_sec}
+.lib {models_dir}/cornerDIO.lib dio_{corner}
+.include {std_path}
+.include {adc_abs}
+.temp {temp_c}
+.option abstol=1e-12 reltol=1e-3 vntol=1e-6 method=gear klu
+VDD vdd 0 {VDD}
+Vvss vss_dut 0 0
+Vinp vinp_src 0 dc {VIN_CM} sin({VIN_CM} {AMP_NOM} {fin:.6e} 0 0 211.7)
+Rvinp vinp_src vinp {RS_OHM:g}
+Vinn vinn_src 0 dc {VIN_CM} sin({VIN_CM} {-AMP_NOM} {fin:.6e} 0 0 211.7)
+Rvinn vinn_src vinn {RS_OHM:g}
+Vclk clk_src 0 pulse(0 {VDD} 0 0.05n 0.05n {0.15 * TCLK - 0.05e-9:.6e} {TCLK:.6e})
+Rclk clk_src clk {RS_OHM:g}
+Vrst rst_src 0 pwl(0 0 5.0n 0 5.1n {VDD})
+Rrst rst_src rst_n {RS_OHM:g}
+Vst st_src 0 pwl(0 0 {T_START0:.6e} 0 {T_START0 + 0.05e-9:.6e} {VDD})
+Rst st_src start {RS_OHM:g}
+Xadc vinp vinn clk rst_n start done {' '.join(BITS)} vdd vss_dut sar_adc
+{loads}
+.control
+set filetype=binary
+tran 0.01n {SOA_TSTOP_S:.6e} uic
+write {raw_path} all
+quit
+.endc
+.end
+"""
+            _run_ngspice(wdir, f"soa_{corner}", deck, pdk_root, timeout, 1, out_path=raw_path)
+            idx, data = _read_raw_binary(raw_path)
+            os.remove(raw_path)
+            t = data[:, idx["time"]]
+            if t[-1] < SOA_TSTOP_S * (1.0 - 1e-6):
+                raise RuntimeError(f"device_soa ({corner}): transient stopped early at {t[-1] * 1e9:.2f} ns")
+            m = t >= SOA_TSTART_S
+            if not np.any(m):
+                raise RuntimeError(f"device_soa ({corner}): no samples after {SOA_TSTART_S * 1e9:g} ns")
+            zeros = np.zeros(int(np.sum(m)), dtype=float)
+
+            def gv(node: str) -> np.ndarray:
+                if node == "0":
+                    return zeros
+                if node not in idx:
+                    raise RuntimeError(f"device_soa ({corner}): node {node} missing from rawfile")
+                return data[m, idx[node]]
+
+            worst_v, worst_v_info = 0.0, ""
+            worst_j, worst_j_info = 0.0, ""
+            violations: list[str] = []
+            for dev, mtype, nd, ng, ns, nb in mos:
+                vd, vg, vs, vb = gv(nd), gv(ng), gv(ns), gv(nb)
+                for label, arr in (("|Vgs|", np.abs(vg - vs)), ("|Vgd|", np.abs(vg - vd)), ("|Vds|", np.abs(vd - vs))):
+                    pk = float(np.max(arr))
+                    if pk > worst_v:
+                        worst_v, worst_v_info = pk, f"{dev} ({mtype}) {label}={pk:.3f} V"
+                    if pk > SOA_VTERM_MAX_V + 1e-3:
+                        violations.append(f"{corner}: {dev} ({mtype}) {label}={pk:.3f} V > {SOA_VTERM_MAX_V:g} V")
+                if mtype == "sg13_lv_nmos":
+                    jchecks = (("Vbs", vb - vs), ("Vbd", vb - vd))
+                else:
+                    jchecks = (("Vsb", vs - vb), ("Vdb", vd - vb), ("-Vb", -vb))
+                for label, arr in jchecks:
+                    pk = float(np.max(arr))
+                    if pk > worst_j:
+                        worst_j, worst_j_info = pk, f"{dev} ({mtype}) {label}={pk:.3f} V"
+                    if pk > SOA_PN_FWD_MAX_V + 1e-3:
+                        violations.append(f"{corner}: {dev} ({mtype}) pn-fwd {label}={pk:.3f} V > {SOA_PN_FWD_MAX_V:g} V")
+            return {
+                "corner": corner,
+                "temp_c": temp_c,
+                "devices_checked": len(mos),
+                "max_vterm_v": round(worst_v, 4),
+                "worst_vterm": worst_v_info,
+                "max_pn_fwd_v": round(worst_j, 4),
+                "worst_pn_fwd": worst_j_info,
+                "violations": violations,
+            }
+
+        with cf.ThreadPoolExecutor(max_workers=min(jobs, len(SOA_CORNERS))) as ex:
+            futs = [ex.submit(one_corner, c, tc) for c, tc in SOA_CORNERS]
+            per_corner = [f.result() for f in futs]
+        all_viols = [v for r in per_corner for v in r["violations"]]
+        if all_viols:
+            raise RuntimeError(f"SOA violations ({len(all_viols)}): " + "; ".join(all_viols[:8]))
+        return {
+            "mode": "soa",
+            "corners": per_corner,
+            "max_vterm_v": max(r["max_vterm_v"] for r in per_corner),
+            "max_pn_fwd_v": max(r["max_pn_fwd_v"] for r in per_corner),
+            "elapsed_s": round(time.monotonic() - t0, 2),
+        }
+    finally:
+        if ctx is not None:
+            ctx.cleanup()
+
+
 def run_dc(
     circuit: str,
     vdiffs: list[float],
@@ -344,7 +784,7 @@ def run_dc(
     if temp is None:
         temp = DEFAULT_TEMP[corner]
     pdk_root, _pdk, std_path, models_dir, spiceinit_src = _pdk_paths()
-    tstop = T_START0 + (SKIP + 3.2) / FS
+    tstop = T_START0 + (SKIP + 3.5) / FS
     t0 = time.monotonic()
     ctx = tempfile.TemporaryDirectory(prefix="sar7_dc_") if not work else None
     wdir = work or ctx.name
@@ -386,13 +826,29 @@ def run_dc(
             ctx.cleanup()
 
 
+def _polarity(x, vrefs):
+    """Best code-to-input correlation over the allowed whole-cycle latencies, and that latency.
+
+    At the low-frequency tone a latency of 0-2 cycles shifts the phase by at most 28 degrees,
+    so an inverted converter stays strongly negative at every candidate.
+    """
+    xc = x - x.mean()
+    best, lag = float("nan"), None
+    for k, vref in enumerate(vrefs):
+        vc = vref - vref.mean()
+        denom = float(np.linalg.norm(xc) * np.linalg.norm(vc))
+        corr = float(np.dot(xc, vc) / denom) if denom > 0 else float("nan")
+        if math.isfinite(corr) and not corr <= best:
+            best, lag = corr, k
+    return best, lag
+
+
 def _spectrum_metrics(x, vref, b, amp):
     """Keep full precision for every score comparison, including adjacent-bin SFDR."""
     nfft = len(x)
-    xc, vc = x - x.mean(), vref - vref.mean()
-    denom = float(np.linalg.norm(xc) * np.linalg.norm(vc))
-    corr = float(np.dot(xc, vc) / denom) if denom > 0 else float("nan")
-    X = np.fft.rfft(xc)
+    # vref holds the sampled input, one row per candidate latency.
+    corr, latency = _polarity(x, np.atleast_2d(vref))
+    X = np.fft.rfft(x - x.mean())
     P = np.abs(X) ** 2
     P[nfft // 2] *= 0.5
     others = [k for k in range(1, nfft // 2 + 1) if k != b]
@@ -420,6 +876,7 @@ def _spectrum_metrics(x, vref, b, amp):
         "signal_dbfs": sig_dbfs,
         "fs_vpp": 4.0 * amp * (10.0 ** (-sig_dbfs / 20.0)),
         "polarity_corr": corr,
+        "latency_cycles": latency,
     }
 
 
@@ -447,7 +904,7 @@ def run_record(
     per = nfft // NSEG
     amp = AMP_MM if seed > 0 else AMP_NOM
     fin = b / nfft * FS
-    tstop = T_START0 + (SKIP + per + 1.2) / FS
+    tstop = T_START0 + (SKIP + per + 1.5) / FS
 
     ctx = tempfile.TemporaryDirectory(prefix="sar7_fft_") if not work else None
     wdir = work or ctx.name
@@ -474,7 +931,7 @@ def run_record(
             csvs = {n: f.result() for n, f in futs.items()}
 
         x_list: list[int] = []
-        vin_ref: list[float] = []
+        vin_ref: list[list[float]] = [[] for _ in range(MAX_LATENCY_CYCLES + 1)]
         energy_kept = {s: 0.0 for s in POWER_SOURCES}
         energy_full = {s: 0.0 for s in POWER_SOURCES}
         dur_kept = 0.0
@@ -491,9 +948,10 @@ def run_record(
             t0s, t1s = tdone[SKIP - 1], tdone[SKIP + per - 1]
             x_list.extend(int(c) for c in codes[SKIP : SKIP + per])
             td = tdone[SKIP : SKIP + per]
-            vin_ref.extend(
-                2.0 * amp * np.sin(2.0 * math.pi * fin * (td - 0.5 / FS) + math.radians(ph_seg[k]))
-            )
+            for lag, ref in enumerate(vin_ref):
+                ref.extend(
+                    2.0 * amp * np.sin(2.0 * math.pi * fin * (td - (lag + 0.5) / FS) + math.radians(ph_seg[k]))
+                )
             m_kept = (t >= t0s) & (t <= t1s)
             m_full = np.ones_like(t, dtype=bool)
 
@@ -566,6 +1024,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0, help="0=nominal, >0=Pelgrom mismatch seed")
     ap.add_argument("--points", type=int, default=256, choices=(128, 256))
     ap.add_argument("--dc", type=str, default=None, help="Comma-separated vdiff values for static check")
+    ap.add_argument("--control", action="store_true", help="Run active-low rst_n/start/re-reset control check")
+    ap.add_argument("--soa", action="store_true", help="Run tt/ss/ff transient LV MOSFET SOA check")
     ap.add_argument("--jobs", type=int, default=4, help="Parallel ngspice segments")
     ap.add_argument("--threads", type=int, default=1, help="ngspice num_threads per process")
     ap.add_argument("--timeout", type=int, default=1800, help="Per-segment ngspice timeout in s")
@@ -575,7 +1035,11 @@ def main() -> None:
     if args.temp is None:
         args.temp = DEFAULT_TEMP[args.corner]
 
-    if args.dc is not None:
+    if args.control:
+        res = run_control(args.circuit, timeout=args.timeout, work=args.work)
+    elif args.soa:
+        res = run_soa(args.circuit, jobs=args.jobs, threads=args.threads, timeout=args.timeout, work=args.work)
+    elif args.dc is not None:
         vdiffs = [float(v) for v in args.dc.split(",")]
         res = run_dc(
             args.circuit, vdiffs, corner=args.corner, temp=args.temp, seed=args.seed,
