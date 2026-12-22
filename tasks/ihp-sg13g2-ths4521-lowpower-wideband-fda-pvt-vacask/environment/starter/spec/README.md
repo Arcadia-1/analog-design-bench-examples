@@ -103,6 +103,7 @@ All grading decks instantiate `xdut` with `vss` bound to `0` and `options temp=<
 ## Design Rules & PDK Scope
 
 - **VACASK 0.3.4 syntax:** Submit `/app/circuit.sim` using `subckt name (ports) ... ends` and instance lines `inst (nodes) master param=value ...`. Numeric literals use case-sensitive SI prefixes (**`M` = 10⁶**, **`m` = 10⁻³**) or scientific notation with no unit suffix.
+- **VACASK 0.3.4 mismatch note:** VACASK 0.3.4 evaluates native PDK `agauss` expressions at their mean, so local runs using stock PDK mismatch sections show zero spread; during formal `mismatch_mc` grading the verifier injects explicit seeded per-device MOS and resistor mismatch draws.
 - **Allowed IHP SG13G2 cells & substrate ties:**
   - **MOSFETs (`d g s b`):** `sg13_lv_nmos`, `sg13_lv_pmos`, `sg13_hv_nmos`, `sg13_hv_pmos` (`w`, `l`, optional `ng`, `m`). NMOS bulk `b` connects to `vss`; PMOS `b` is its n-well.
   - **SiGe HBTs (`c b e bn`):** `npn13G2` (`nx`), `npn13G2l` (`nx`, `le`), `npn13G2v` (`nx`, `le`); substrate `bn` connects to `vss`.
@@ -134,4 +135,4 @@ include "/app/circuit.sim"
 ## Scoring
 
 - **Strict pass (`reward = 1`):** Requires every functional, performance, signoff, power, and layout-area requirement above to pass across all graded conditions (`0` otherwise).
-- **Performance-gated PPA Score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.06 mm²`), partial credit is awarded when power or layout area exceeds budget: `PPA Score = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Any functional, performance, signoff, or `> 10×` area violation scores `0`.
+- **Performance-gated PPA Score (`[0, 1]`):** Once every functional, performance, and signoff check passes and the estimated layout area does not exceed `10×` the area limit (`0.06 mm²`), partial credit is awarded when power or layout area exceeds budget: `PPA Score = 0.5 · min(1, P_max / P) + 0.5 · min(1, A_max / A)` (using the worst failing power ratio when multiple power limits apply), capped at `1.0` on full pass. Passing designs are then compared on power and layout area, where lower is better, so once every requirement is met keep reducing both as far as you can. Estimate layout area yourself from your device sizes, multipliers and passives. Any functional, performance, signoff, or `> 10×` area violation scores `0`.

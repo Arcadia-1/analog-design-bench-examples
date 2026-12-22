@@ -7,6 +7,19 @@ import json
 import math
 import os
 import re
+
+_PARAM_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _resolve_param(val: str, env: dict[str, str]) -> str:
+    s = val.strip()
+    if len(s) >= 3 and s[0] == "{" and s[-1] == "}":
+        inner = s[1:-1]
+        if _PARAM_IDENT_RE.fullmatch(inner) and inner.lower() in env:
+            return env[inner.lower()]
+        return val
+    return env.get(s.lower(), val)
+
 from pathlib import Path
 
 
@@ -33,6 +46,8 @@ SCALE_FACTORS = {
 POSITIVE_PARAMETERS = {"l", "w", "nf", "m", "mult", "mf"}
 NONNEGATIVE_PARAMETERS = {"ad", "as", "pd", "ps"}
 INTEGER_PARAMETERS = {"nf", "m", "mult", "mf"}
+PARAM_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$", re.IGNORECASE)
+RESERVED_FORMAL_PARAMS = frozenset({"m", "mult", "mf"})
 # Published minimum lengths in SKY130_NETLIST_GUIDE.md are eligibility limits,
 # independent of ngspice's tolerance when searching model bins.
 # A local subcircuit may not take a name in the PDK's namespace: a task rule (or a reader) that
@@ -354,6 +369,113 @@ def sky130_geometry_violations(
     return violations
 
 
+def parse_subckt_header(
+    tokens: list[str],
+    *,
+    allow_params: bool,
+) -> tuple[list[str], dict[str, str], bool, list[str]]:
+    """Parse `.subckt <name> <pins...> [params:] [k=num ...]` header tokens."""
+    pins: list[str] = []
+    pin_set: set[str] = set()
+    defaults: dict[str, str] = {}
+    errors: list[str] = []
+    in_params = False
+    seen_params_kw = False
+    reported_disallowed = False
+
+    for tok in tokens:
+        low = tok.lower()
+        if low == "params:":
+            if not allow_params:
+                if not reported_disallowed:
+                    errors.append("top-level subcircuit may not declare parameters")
+                    reported_disallowed = True
+            elif seen_params_kw or in_params:
+                errors.append("duplicate or misplaced params: in .subckt header")
+            seen_params_kw = True
+            in_params = True
+            continue
+        if ":" in tok and "=" not in tok:
+            errors.append(f"invalid token {tok} in .subckt header")
+            continue
+        if "=" in tok:
+            in_params = True
+            if not allow_params:
+                if not reported_disallowed:
+                    errors.append("top-level subcircuit may not declare parameters")
+                    reported_disallowed = True
+                continue
+            key_raw, val_raw = tok.split("=", 1)
+            key = key_raw.lower()
+            valid_key = True
+            if not PARAM_NAME_RE.fullmatch(key):
+                errors.append(f"invalid subcircuit parameter name {key_raw or '?'}")
+                valid_key = False
+            elif key in RESERVED_FORMAL_PARAMS:
+                errors.append(f"formal subcircuit parameter {key} is reserved (m, mult, mf are not allowed)")
+                valid_key = False
+            elif key in pin_set:
+                errors.append(f"subcircuit parameter {key} collides with pin name")
+                valid_key = False
+            elif key in defaults:
+                errors.append(f"duplicate subcircuit parameter {key}")
+                valid_key = False
+            errors.extend(assignment_violations([tok]))
+            if valid_key:
+                defaults[key] = val_raw
+        else:
+            if in_params:
+                errors.append(f"positional token {tok} after subcircuit parameters")
+            else:
+                pins.append(tok)
+                pin_set.add(low)
+
+    if seen_params_kw and not defaults and allow_params:
+        errors.append("params: in .subckt header has no parameters")
+    return pins, defaults, (seen_params_kw or in_params), errors
+
+
+def parse_x_tokens(
+    tokens: list[str],
+) -> tuple[list[str], list[tuple[str, str, str]], list[str]]:
+    """Parse X-instance tokens after instance name into (positional, [(key, val, orig)], errors)."""
+    positional: list[str] = []
+    raw_pairs: list[tuple[str, str, str]] = []
+    errors: list[str] = []
+    in_params = False
+    seen_params_kw = False
+    seen_keys: set[str] = set()
+
+    for tok in tokens:
+        low = tok.lower()
+        if low == "params:":
+            if seen_params_kw or in_params:
+                errors.append("duplicate or misplaced params: on X instance")
+            seen_params_kw = True
+            in_params = True
+            continue
+        if ":" in tok and "=" not in tok:
+            errors.append(f"invalid token {tok} on X instance")
+            continue
+        if "=" in tok:
+            in_params = True
+            key_raw, val_raw = tok.split("=", 1)
+            key = key_raw.lower()
+            if key in seen_keys:
+                errors.append(f"duplicate parameter {key}")
+            seen_keys.add(key)
+            raw_pairs.append((key, val_raw, tok))
+        else:
+            if in_params:
+                errors.append(f"positional token {tok} after parameters")
+            else:
+                positional.append(tok)
+
+    if seen_params_kw and not raw_pairs:
+        errors.append("params: on X instance has no parameters")
+    return positional, raw_pairs, errors
+
+
 def required_interface_violation(
     lines: list[tuple[int, str]],
     required: list[str] | None,
@@ -461,26 +583,26 @@ def main() -> int:
         except (OSError, ValueError) as error:
             parser.error(f"cannot load pinned MOS geometry: {error}")
     lines = logical_lines(args.circuit)
-    local_pins = {
-        words[1].lower(): positional_words(words[2:])
-        for _, text in lines
-        if len(words := spice_words(text)) > 1 and words[0].lower() == ".subckt"
-    }
-    local_subcircuits = set(local_pins)
+    required_name = args.require_subcircuit[0].lower() if args.require_subcircuit else None
     allowed_elements = {"X", *args.allow_ideal}
-    local_references = {name: set() for name in local_subcircuits}
-    has_leaf = {name: False for name in local_subcircuits}
-    inductors = {name: set() for name in local_subcircuits}
+    local_pins: dict[str, list[str]] = {}
+    local_defaults: dict[str, dict[str, str]] = {}
+    subckt_headers: dict[str, tuple[int, str, bool]] = {}
+    subckt_elements: dict[str, list[tuple[int, str, str, list[str]]]] = {}
+    subckt_order: list[str] = []
+    orphan_elements: list[tuple[int, str, str, list[str]]] = []
+    inductors: dict[str, set[str]] = {}
     couplings = []
-    violations = []
+    violations: list[tuple[int, str, str]] = []
+    seen_violations: set[tuple[int, str, str]] = set()
     current_subcircuit = None
     seen_subcircuits = set()
 
-    for name in sorted(local_subcircuits & pdk_subcircuits):
-        violations.append((0, f"local subcircuit shadows PDK name {name}", name))
-    for name in sorted(local_subcircuits - pdk_subcircuits):
-        if name.startswith(PDK_NAMESPACE_PREFIX):
-            violations.append((0, f"local subcircuit name {name} is in the PDK namespace {PDK_NAMESPACE_PREFIX}*", name))
+    def add_violation(number: int, reason: str, text: str) -> None:
+        item = (number, reason, text)
+        if item not in seen_violations:
+            seen_violations.add(item)
+            violations.append(item)
 
     for number, text in lines:
         if not text or text[0] in "*;":
@@ -489,111 +611,202 @@ def main() -> int:
             words = spice_words(text)
             directive = words[0].lower()
             if directive not in ALLOWED_DIRECTIVES:
-                violations.append((number, f"disallowed directive {directive}", text))
+                add_violation(number, f"disallowed directive {directive}", text)
             elif directive == ".subckt":
                 if len(words) < 2:
-                    violations.append((number, "malformed .subckt", text))
+                    add_violation(number, "malformed .subckt", text)
                 elif current_subcircuit is not None:
-                    violations.append((number, "nested .subckt", text))
+                    add_violation(number, "nested .subckt", text)
                 elif words[1].lower() in seen_subcircuits:
-                    violations.append((number, "duplicate .subckt", text))
+                    add_violation(number, "duplicate .subckt", text)
                 else:
                     current_subcircuit = words[1].lower()
                     seen_subcircuits.add(current_subcircuit)
-                    for reason in assignment_violations(words[2:]):
-                        violations.append((number, reason, text))
+                    subckt_order.append(current_subcircuit)
+                    allow_params = current_subcircuit != required_name
+                    pins, defaults, has_param_syntax, header_errors = parse_subckt_header(
+                        words[2:], allow_params=allow_params,
+                    )
+                    local_pins[current_subcircuit] = pins
+                    local_defaults[current_subcircuit] = defaults
+                    subckt_headers[current_subcircuit] = (number, text, has_param_syntax)
+                    subckt_elements[current_subcircuit] = []
+                    inductors[current_subcircuit] = set()
+                    for reason in header_errors:
+                        add_violation(number, reason, text)
             elif current_subcircuit is None:
-                violations.append((number, ".ends outside subcircuit", text))
+                add_violation(number, ".ends outside subcircuit", text)
             else:
                 if len(words) > 1 and words[1].lower() != current_subcircuit:
-                    violations.append((number, ".ends name does not match .subckt", text))
+                    add_violation(number, ".ends name does not match .subckt", text)
                 current_subcircuit = None
             continue
         kind = text[0].upper()
         if current_subcircuit is None:
-            violations.append((number, "element outside subcircuit", text))
+            add_violation(number, "element outside subcircuit", text)
         if kind not in allowed_elements:
-            violations.append((number, f"disallowed {kind}", text))
-        elif kind == "X":
+            add_violation(number, f"disallowed {kind}", text)
+        else:
             words = spice_words(text)
-            positional = positional_words(words[1:])
+            if current_subcircuit is None:
+                orphan_elements.append((number, text, kind, words))
+            else:
+                subckt_elements[current_subcircuit].append((number, text, kind, words))
+                if kind == "L":
+                    inductors[current_subcircuit].add(words[0].lower())
+                elif kind == "K" and len(words) >= 4:
+                    couplings.append((number, text, current_subcircuit, words[1].lower(), words[2].lower()))
+
+    if current_subcircuit is not None:
+        add_violation(0, f"subcircuit {current_subcircuit} is missing .ends", current_subcircuit)
+
+    local_subcircuits = set(local_pins)
+    local_references = {name: set() for name in local_subcircuits}
+    has_leaf = {name: False for name in local_subcircuits}
+
+    for name in sorted(local_subcircuits & pdk_subcircuits):
+        add_violation(0, f"local subcircuit shadows PDK name {name}", name)
+    for name in sorted(local_subcircuits - pdk_subcircuits):
+        if name.startswith(PDK_NAMESPACE_PREFIX):
+            add_violation(0, f"local subcircuit name {name} is in the PDK namespace {PDK_NAMESPACE_PREFIX}*", name)
+
+    for name in subckt_order:
+        for number, text, kind, words in subckt_elements[name]:
+            if kind == "X":
+                positional = positional_words(words[1:])
+                target = positional[-1].lower() if positional else ""
+                if target in local_subcircuits:
+                    local_references[name].add(target)
+                elif target in pdk_subcircuits:
+                    has_leaf[name] = True
+            elif kind != "K":
+                has_leaf[name] = True
+
+    if required_name is None:
+        referenced_locals = set().union(*local_references.values()) if local_references else set()
+        for name in sorted(local_subcircuits):
+            if name not in referenced_locals and subckt_headers[name][2]:
+                h_num, h_text, _ = subckt_headers[name]
+                add_violation(h_num, f"top-level subcircuit {name} may not declare parameters", h_text)
+
+    validated_states: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
+
+    def validate_element(
+        number: int,
+        text: str,
+        kind: str,
+        words: list[str],
+        env: dict[str, str],
+        stack: tuple[str, ...],
+    ) -> None:
+        if kind == "X":
+            positional, raw_pairs, syntax_errors = parse_x_tokens(words[1:])
+            for reason in syntax_errors:
+                add_violation(number, reason, text)
             target = positional[-1].lower() if positional else ""
-            for reason in assignment_violations(words[1:]):
-                violations.append((number, reason, text))
-            for reason in multiplicity_violations(words[1:]):
-                violations.append((number, reason, text))
+            resolved_pairs: list[tuple[str, str, str]] = []
+            resolved_assign_tokens: list[str] = []
+            for key, val_raw, orig_tok in raw_pairs:
+                val_res = _resolve_param(val_raw, env)
+                resolved_pairs.append((key, val_res, orig_tok))
+                resolved_assign_tokens.append(f"{key}={val_res}" if val_res != val_raw else orig_tok)
+            resolved_words = [words[0], *positional, *resolved_assign_tokens]
+            resolved_text = " ".join(resolved_words)
+
+            for reason in assignment_violations(resolved_assign_tokens):
+                add_violation(number, reason, text)
+            for reason in multiplicity_violations(resolved_assign_tokens):
+                add_violation(number, reason, text)
             if target in pdk_subcircuits:
-                for reason in mos_instance_violations(target, words[1:]):
-                    violations.append((number, reason, text))
-            if args.enforce_sky130_geometry:
-                for reason in sky130_geometry_violations(
-                    text,
-                    geometry,
-                    per_finger_width=args.sky130_per_finger_width,
-                ):
-                    violations.append((number, reason, text))
-            if args.enforce_sky130_passive_geometry:
-                for reason in sky130_passive_geometry_violations(text):
-                    violations.append((number, reason, text))
+                for reason in mos_instance_violations(target, resolved_assign_tokens):
+                    add_violation(number, reason, text)
+                if args.enforce_sky130_geometry:
+                    for reason in sky130_geometry_violations(
+                        resolved_text,
+                        geometry,
+                        per_finger_width=args.sky130_per_finger_width,
+                    ):
+                        add_violation(number, reason, text)
+                if args.enforce_sky130_passive_geometry:
+                    for reason in sky130_passive_geometry_violations(resolved_text):
+                        add_violation(number, reason, text)
             pins = local_pins.get(target, pdk_pins.get(target))
             if pins is not None:
                 expected = len(pins)
                 actual = len(positional) - 1
                 if actual != expected:
-                    violations.append((
+                    add_violation(
                         number,
                         f"subcircuit {target} expects {expected} pins, got {actual}",
                         text,
-                    ))
+                    )
             if target in local_subcircuits:
-                if current_subcircuit:
-                    local_references[current_subcircuit].add(target)
+                target_defaults = local_defaults[target]
+                for key, val_res, _ in resolved_pairs:
+                    if key != "m" and key not in target_defaults:
+                        add_violation(number, f"unknown subcircuit parameter {key} for {target}", text)
+                child_env = dict(target_defaults)
+                for key, val_res, _ in resolved_pairs:
+                    if key in target_defaults and spice_number(val_res) is not None:
+                        child_env[key] = val_res
+                if target not in stack:
+                    validate_subckt(target, child_env, stack + (target,))
             elif target in pdk_subcircuits:
                 if target not in allowed_pdk:
-                    violations.append((number, f"disallowed PDK subcircuit {target}", text))
-                values = assignments(words[1:])
+                    add_violation(number, f"disallowed PDK subcircuit {target}", text)
+                values = assignments(resolved_assign_tokens)
                 if "mult" in values and values["mult"] != values.get("m", 1.0):
                     # The Sky130 wrappers divide the mismatch spread by sqrt(mult) without multiplying the device,
                     # so a mult other than the instance's m would hide mismatch for free.
-                    violations.append((number, "mult on a PDK device must equal its m (default 1)", text))
-                if current_subcircuit:
-                    has_leaf[current_subcircuit] = True
+                    add_violation(number, "mult on a PDK device must equal its m (default 1)", text)
             else:
-                violations.append((number, f"unknown subcircuit {target or '?'}", text))
+                add_violation(number, f"unknown subcircuit {target or '?'}", text)
         else:
-            words = spice_words(text)
             if len(words) < 4:
-                violations.append((number, f"malformed {kind}", text))
+                add_violation(number, f"malformed {kind}", text)
             else:
-                value = spice_number(words[3])
+                val_tok = _resolve_param(words[3], env)
+                value = spice_number(val_tok)
                 if value is None:
-                    violations.append((number, f"{kind} value is not a finite numeric literal", text))
+                    add_violation(number, f"{kind} value is not a finite numeric literal", text)
                 elif kind == "K" and not -1.0 <= value <= 1.0:
-                    violations.append((number, "K value must be between -1 and 1", text))
+                    add_violation(number, "K value must be between -1 and 1", text)
                 elif kind != "K" and value <= 0:
-                    violations.append((number, f"{kind} value must be positive", text))
-                for reason in assignment_violations(words[4:]):
-                    violations.append((number, reason, text))
+                    add_violation(number, f"{kind} value must be positive", text)
+                tail = []
+                for tok in words[4:]:
+                    if "=" in tok:
+                        k_raw, v_raw = tok.split("=", 1)
+                        v_res = _resolve_param(v_raw, env)
+                        tail.append(f"{k_raw}={v_res}" if v_res != v_raw else tok)
+                    else:
+                        tail.append(tok)
+                for reason in assignment_violations(tail):
+                    add_violation(number, reason, text)
                 if kind in "RCL":
-                    for reason in ideal_instance_violations(kind, words[4:]):
-                        violations.append((number, reason, text))
-            if current_subcircuit and kind == "L":
-                inductors[current_subcircuit].add(words[0].lower())
-            elif current_subcircuit and kind == "K" and len(words) >= 4:
-                couplings.append((number, text, current_subcircuit, words[1].lower(), words[2].lower()))
-            if current_subcircuit and kind != "K":
-                has_leaf[current_subcircuit] = True
+                    for reason in ideal_instance_violations(kind, tail):
+                        add_violation(number, reason, text)
 
-    if current_subcircuit is not None:
-        violations.append((0, f"subcircuit {current_subcircuit} is missing .ends", current_subcircuit))
+    def validate_subckt(name: str, env: dict[str, str], stack: tuple[str, ...]) -> None:
+        state = (name, tuple(sorted(env.items())))
+        if state in validated_states:
+            return
+        validated_states.add(state)
+        for number, text, kind, words in subckt_elements[name]:
+            validate_element(number, text, kind, words, env, stack)
+
+    for number, text, kind, words in orphan_elements:
+        validate_element(number, text, kind, words, {}, ())
+    for name in subckt_order:
+        validate_subckt(name, dict(local_defaults[name]), (name,))
 
     if interface_violation := required_interface_violation(lines, args.require_subcircuit):
-        violations.append(interface_violation)
+        add_violation(*interface_violation)
 
     for number, text, subcircuit, first, second in couplings:
         missing = [name for name in (first, second) if name not in inductors[subcircuit]]
         if missing:
-            violations.append((number, f"K references unknown inductor {missing[0]}", text))
+            add_violation(number, f"K references unknown inductor {missing[0]}", text)
 
     resolved = {}
 
@@ -613,7 +826,7 @@ def main() -> int:
 
     for name in sorted(local_subcircuits):
         if not resolves(name):
-            violations.append((0, f"subcircuit {name} has no approved leaf", name))
+            add_violation(0, f"subcircuit {name} has no approved leaf", name)
 
     for number, reason, text in violations:
         location = f"{args.circuit}:{number}" if number else str(args.circuit)

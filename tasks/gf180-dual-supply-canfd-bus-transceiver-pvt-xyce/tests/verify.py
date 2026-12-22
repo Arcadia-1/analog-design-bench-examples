@@ -144,10 +144,13 @@ def build_power_metrics(
         if not rows:
             non_power = True
             continue
+        is_fault = rname.startswith("fault_")
         for idx, row in enumerate(rows):
             val = _finite_float(row.get("power_mw") if isinstance(row, dict) else None)
             if val is None or val < 0.0:
                 non_power = True
+                continue
+            if is_fault:
                 continue
             if best_mw is None or val > best_mw:
                 best_mw = val

@@ -41,14 +41,16 @@ RECORDS = (
 
 RUBRIC_SPEC: dict[str, tuple[str, float, bool]] = {
     "netlist_rules": ("signoff", 4.0, True),
+    "device_soa": ("signoff", 4.0, True),
+    "reset_control": ("integrity", 4.0, True),
     **{f"closed_loop_{k}": ("integrity", 3.0, True) for k, *_ in RECORDS},
-    **{f"fs_vpp_{k}": ("full_scale", 3.5, False) for k, *_ in RECORDS},
+    **{f"fs_vpp_{k}": ("full_scale", 3.0, False) for k, *_ in RECORDS},
     "polarity_tt_low": ("polarity", 4.0, False),
-    "enob_tt_nyquist": ("dynamic_perf", 16.0, False),
-    "sfdr_tt_nyquist": ("dynamic_perf", 10.0, False),
-    "enob_ss_nyquist": ("dynamic_perf", 8.0, False),
-    "enob_ff_nyquist": ("dynamic_perf", 8.0, False),
-    "enob_tt_low": ("dynamic_perf", 8.0, False),
+    "enob_tt_nyquist": ("dynamic_perf", 15.0, False),
+    "sfdr_tt_nyquist": ("dynamic_perf", 8.0, False),
+    "enob_ss_nyquist": ("dynamic_perf", 7.0, False),
+    "enob_ff_nyquist": ("dynamic_perf", 7.0, False),
+    "enob_tt_low": ("dynamic_perf", 7.0, False),
     **{f"power_{k}": ("power", 4.0, True) for k, *_ in RECORDS},
 }
 
@@ -105,8 +107,27 @@ def _run_one(rec: tuple[str, str, float, int, float, int, int]) -> tuple[str, di
         return key, {"error": str(exc)}
 
 
+def _run_control_safe() -> dict:
+    try:
+        return run_bench.run_control(str(CANDIDATE), timeout=SIM_TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc)}
+
+
+def _run_soa_safe() -> dict:
+    try:
+        return run_bench.run_soa(str(CANDIDATE), jobs=min(3, _ncpu()), timeout=SIM_TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc)}
+
+
 def run_all_records() -> dict[str, dict]:
     out: dict[str, dict] = {}
+    with cf.ThreadPoolExecutor(max_workers=2) as ex:
+        f_ctrl = ex.submit(_run_control_safe)
+        f_soa = ex.submit(_run_soa_safe)
+        out["reset_control"] = f_ctrl.result()
+        out["device_soa"] = f_soa.result()
     par = max(1, _ncpu() // 4)
     batches = [RECORDS[i : i + par] for i in range(0, len(RECORDS), par)]
     for batch in batches:
@@ -120,8 +141,10 @@ def run_all_records() -> dict[str, dict]:
             for m in (
                 "enob", "sfdr_db", "power_uw", "power_kept_uw", "power_full_uw",
                 "hd2_dbc", "hd3_dbc", "mean_code_error_lsb",
-                "kcl_residual_ua", "signal_dbfs", "fs_vpp", "polarity_corr", "elapsed_s", "error",
+                "kcl_residual_ua", "signal_dbfs", "fs_vpp", "polarity_corr",
+                "max_vterm_v", "max_pn_fwd_v", "active_codes", "active_power_uw", "elapsed_s", "error",
             )
+            if m in v
         }
         for k, v in out.items()
     }
@@ -136,11 +159,13 @@ def evaluate_rubric(
     rules_msg: str,
     results: dict[str, dict] | None,
 ) -> dict:
-    """Evaluate all 19 atomic checks and build the anti-cheat core-gated 0-100 rubric."""
+    """Evaluate all 21 atomic checks and build the anti-cheat core-gated 0-100 rubric."""
     raw: list[tuple[str, bool, str]] = [("netlist_rules", rules_ok, rules_msg)]
 
     if not rules_ok or results is None:
         reason = "skipped: netlist_rules failed" if not rules_ok else "simulation failed"
+        raw.append(("device_soa", False, reason))
+        raw.append(("reset_control", False, reason))
         for key, *_ in RECORDS:
             raw.append((f"closed_loop_{key}", False, reason))
         for key, *_ in RECORDS:
@@ -164,6 +189,36 @@ def evaluate_rubric(
             for cid, ok, msg in raw
         ]
         return build_rubric(specs, core_functional_ok=False, signoff_ok=False)
+
+    # Device SOA signoff check across tt/ss/ff
+    r_soa = results.get("device_soa") or {"error": "missing device_soa result"}
+    if "error" in r_soa:
+        soa_ok = False
+        raw.append(("device_soa", False, str(r_soa["error"])[:240]))
+    else:
+        soa_ok = True
+        raw.append(
+            (
+                "device_soa",
+                True,
+                f"max|Vterm|={r_soa.get('max_vterm_v', 0.0):.3f} V (<= {run_bench.SOA_VTERM_MAX_V:g} V), "
+                f"max pn-fwd={r_soa.get('max_pn_fwd_v', 0.0):.3f} V (<= {run_bench.SOA_PN_FWD_MAX_V:g} V)",
+            )
+        )
+
+    # Active-low reset / start / re-reset handshake check
+    r_ctrl = results.get("reset_control") or {"error": "missing reset_control result"}
+    if "error" in r_ctrl:
+        raw.append(("reset_control", False, str(r_ctrl["error"])[:240]))
+    else:
+        raw.append(
+            (
+                "reset_control",
+                True,
+                f"rst_n=0/start=1 silent & CMOS 0, active codes={r_ctrl.get('active_codes')}, "
+                f"KCL={r_ctrl.get('kcl_residual_ua', 0.0):.2f} uA",
+            )
+        )
 
     # Integrity checks (4 closed-loop records)
     for key, corner, temp, b, _phase, seed, points in RECORDS:
@@ -211,7 +266,7 @@ def evaluate_rubric(
             (
                 "polarity_tt_low",
                 corr >= POLARITY_CORR_MIN,
-                f"polarity_corr={corr:+.7f} (limit >= {POLARITY_CORR_MIN})",
+                f"polarity_corr={corr:+.7f} at {r_low.get('latency_cycles')} cycles latency (limit >= {POLARITY_CORR_MIN})",
             )
         )
 
@@ -276,9 +331,9 @@ def evaluate_rubric(
     )
     kcl_violation = any(
         "kcl" in str((results.get(key) or {}).get("error", "")).lower()
-        for key, *_ in RECORDS
+        for key in [k for k, *_ in RECORDS] + ["reset_control"]
     )
-    signoff_ok = bool(rules_ok) and not kcl_violation
+    signoff_ok = bool(rules_ok) and bool(soa_ok) and not kcl_violation
 
     specs = [
         {
